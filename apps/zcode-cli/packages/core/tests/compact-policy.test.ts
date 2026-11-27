@@ -236,6 +236,32 @@ describe("auto compact policy", () => {
     });
   });
 
+  it.each([
+    // 上游 v4 的比例 reserve：8% 不足 21K 时保持 21K；fork 的 90% 封顶只影响大窗口。
+    { contextWindow: 262_500, maxOutputTokens: 128_000, reserve: 21_000, threshold: 228_500 },
+    { contextWindow: 500_000, maxOutputTokens: 128_000, reserve: 40_000, threshold: 447_000 },
+    // fork 保留 90% 封顶：1M 窗口阈值取 900K（上游无封顶时为 907K/923K）。
+    { contextWindow: 1_000_000, maxOutputTokens: 128_000, reserve: 80_000, threshold: 900_000 },
+    // 比例 reserve 仍不超过模型输出上限。
+    { contextWindow: 1_000_000, maxOutputTokens: 64_000, reserve: 64_000, threshold: 900_000 },
+  ])(
+    "reserves max(21K, 8% of $contextWindow) capped by $maxOutputTokens",
+    ({ contextWindow, maxOutputTokens, reserve, threshold }) => {
+      const config = { contextWindow, maxOutputTokens };
+
+      expect(getAutoCompactOutputReserveTokens(config)).toBe(reserve);
+      expect(getEffectiveContextWindowSize(config)).toBe(contextWindow - reserve);
+      expect(getAutoCompactThreshold(config)).toBe(threshold);
+      expect(
+        shouldAutoCompact({
+          config,
+          messages: ENOUGH_MESSAGES,
+          tokenOverride: { source: "provider_usage", tokenCount: threshold },
+        }),
+      ).toMatchObject({ outputReserveTokens: reserve, shouldCompact: true, threshold });
+    },
+  );
+
   it("surfaces provider context usage as the token count truth source", () => {
     const decision = shouldAutoCompact({
       config: {

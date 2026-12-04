@@ -1,22 +1,32 @@
 ## What's new
 
-- Synced with upstream ZCode 3.18.2 (bundled Office plugins, settings search, composer-based message editing, per-host unread badges, worktree support).
-- Press and hold the left mouse button in the input area to talk (Qoder-style); release inside to insert text, release outside to cancel. Quick clicks, text selection and double-clicks keep working as before.
-- Restored "Fix typos" in the edit bar: one auxiliary call fixes obvious typos, `Ctrl+Z` reverts.
-- Log level is back in Settings → General (next to Data directory).
-- The phone remote-control page no longer polls marketing content — removes a recurring "Unknown channel: marketing-touch" error in logs.
-- Runtime now reports its real version in memory diagnostics (was 0.0.0-dev).
+- Synced with upstream ZCode 4.0.0.
+- Preinstalled tools for document work: Python, qpdf, pandoc, poppler and LibreOffice install on demand from Settings → Resource manager, with download progress, update and remove; document plugins use them automatically.
+- New "Reply language" setting: the agent replies in the language you enter; leave it empty to follow the conversation language.
+- When the window crashes, the error page offers "Restart app" instead of leaving you to kill the process.
+- Closing the window while sessions are still running now asks for confirmation, so work is not silently lost.
+- Skill changes (added, removed, renamed, enabled or disabled) take effect in the session you already have open.
+- Plugins shipped inside a project folder must be trusted before they load, and trusted again if their declaration changes.
+- Fixed the white flash when opening plugin panels (PDF, presentations) in dark theme.
+- The `@` / `$` / `#` / `/` candidate panel keeps your scroll position when the list refreshes in the background.
+- Settings additions: always run subagents in the background, and a token budget reminder.
+- Headless browser tasks started from the CLI can now reuse a saved login state.
 
 ---
 
 ## 本次更新
 
-- 同步上游 ZCode 3.18.2（内置 Office 插件族、设置搜索、消息编辑移入底部输入框、按主机未读角标、worktree 支持）。
-- 输入区按住鼠标左键即可说话（仿 Qoder）：区域内松开写入文字、移出松开取消；快速点击、拖选、双击等原有操作不受影响。
-- 编辑状态条恢复「纠错」：一次辅助调用纠正明显错别字，`Ctrl+Z` 一步撤销。
-- 找回设置 → 常规中的日志级别选项（与数据目录同组）。
-- 手机远控页不再拉取营销内容——消除日志中周期性的 "Unknown channel: marketing-touch" 报错。
-- 运行时在内存诊断中上报真实版本（此前为 0.0.0-dev）。
+- 同步上游 ZCode 4.0.0。
+- 文档处理新增预装工具：Python、qpdf、pandoc、poppler、LibreOffice，可在 设置 → 资源管理 中按需下载，支持进度显示、更新和删除；文档插件会自动使用这些工具。
+- 新增「回复语言」设置：Agent 用你填写的语言回复，留空时跟随对话语言。
+- 界面崩溃时错误页提供「重启应用」，不必自己去结束进程。
+- 还有会话在运行时关闭窗口会先确认，不再静默丢掉正在跑的任务。
+- 新增、删除、改名、启用或停用 skill 后，当前打开的会话直接生效，不用另开新会话。
+- 项目目录里自带的插件需要先手动信任才会加载，声明变化后会要求重新确认。
+- 修复深色主题下打开插件面板（PDF、演示文稿）时的白闪。
+- 输入框 `@`、`$`、`#`、`/` 的候选面板在后台刷新时保持原有滚动位置。
+- 设置项新增：子智能体总在后台运行、Token 预算提醒。
+- CLI 无头浏览器任务可以复用已保存的登录态。
 
 ---
 

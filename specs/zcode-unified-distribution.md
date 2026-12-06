@@ -45,6 +45,11 @@ sequenceDiagram
 - Build download URL: `--base-url` overrides `ZCODE_DIST_BASE_URL`; environment overrides `.env.local`, which overrides `.env`. Missing URL fails before building. Installer `ZCODE_DIST_BASE_URL` overrides its embedded default.
 - Installer `ZCODE_DIST_HOME` overrides `~/.zcode/runtime`; `ZCODE_DIST_BIN_DIR` overrides `~/.local/bin`. These release-only variables do not change CLI/session data directories. Installation writes the `zcode` launcher and preserves existing user data.
 - The former Lite distribution (`pnpm build:lite`, `scripts/build-zcode-lite.mjs`, `dist/zcode-lite`) has been fully removed from the repo; `pnpm build:zcode` is the single distribution build. Do not automatically delete old Lite installations on user machines.
+- The npm channel publishes two packages from the same CLI build: `@dc99-tech/zcode-cli` (bin `zcode`; ships the minified `dist/zcode.cjs` with its `provider/` config and third-party notices) and `@dc99-tech/zcode-tui` (one minified ESM bundle of the six workspace TUI closure packages, with their third-party dependencies declared and kept external). Both take the `apps/zcode-cli/package.json` version — the CLI release line — independent of the root-package version that names desktop release tags and the tar.gz archive.
+- Platform-native binaries are never re-packaged for npm: the upstream optionalDependencies mechanism installs only the current platform's files (`@mbears/opentui-core-<platform>-<arch>`, `koffi`, `unsafe-pointer`, `@napi-rs/keyring`). `koffi` must be explicitly declared in the published manifest; it is absent from the CLI workspace dependencies and previously resolved only through the pnpm hoisted layout.
+- The TUI loader resolves `@zcode/tui` first (workspace, tar.gz and desktop channels unchanged) and falls back to `@dc99-tech/zcode-tui` only when that import cannot be resolved (npm installs).
+- The npm packages ship the CLI only: `--web` (web/server dist plus launcher) and remote-session resources (the shared `node-pty` tree and friends) remain tar.gz-channel-only. `engines` requires Node >= 22, matching the bundle target.
+- Publishing is owned by the release workflow: a `publish-npm` job in `release.yml` runs on `v*` tags behind the same publish gate, skips versions already present on the registry, and authenticates with the `NPM_TOKEN` repository secret.
 
 ## Acceptance and validation
 
@@ -55,6 +60,7 @@ sequenceDiagram
 5. Start the same extracted release with `--web`; verify HTML, `/api/server-info`, workspace and WebSocket connection, then stop it.
 6. Run root typecheck, lint and architecture checks. Report actual platform and any unexecuted cross-platform or model-call paths.
 7. Inspect `agent/zcode.cjs`: it is minified and no sourcemap is shipped; `zcode --version` still works.
+8. Build both npm packages, install the packed tarballs offline into an isolated prefix, and verify `zcode --version`, resolution of `@dc99-tech/zcode-tui` and the current-platform opentui package inside the installed tree, and a headless `--help` run. Re-run the tar.gz smoke to prove the loader still prefers `@zcode/tui`. Interactive TUI render on the npm install is verified in a real terminal and recorded as such, with anything unexecuted stated explicitly.
 
 ## Recorded validation (2026-09-20, open-source branch)
 

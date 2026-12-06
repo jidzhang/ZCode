@@ -41,6 +41,7 @@ sequenceDiagram
 - Build with `pnpm build:zcode`; output is `dist/zcode/releases/<version>/zcode-<version>.tar.gz`, plus checksum, `latest.json` and `install.sh`.
 - Node remains required, at the version pinned in `mise.toml`. The archive includes TUI assets for macOS, Linux and Windows (arm64/x64); native functionality must be verified per platform rather than inferred from asset presence.
 - The archive ships one shared `node-pty` JS tree for every platform, so `@lydell/node-pty-*` prebuilds may only fill platforms the official `node-pty` package does not ship. They must never overwrite the official darwin/win32 prebuilds, because the platform packages are a different version (resize takes 5 arguments, the official JS passes 3). Linux has no official prebuild, so Linux terminal resize in this shared tree still pairs mismatched JS and native; this is a known limit until the shared `node-pty` version changes.
+- The default CLI build is the release shape: esbuild minifies the bundle, keeps function/class names, and does not emit a sourcemap. `ZCODE_E2E_COVERAGE=1` is the only debug exception, preserving original symbols and the sourcemap for coverage. `pnpm build:zcode` packages this default output.
 - Build download URL: `--base-url` overrides `ZCODE_DIST_BASE_URL`; environment overrides `.env.local`, which overrides `.env`. Missing URL fails before building. Installer `ZCODE_DIST_BASE_URL` overrides its embedded default.
 - Installer `ZCODE_DIST_HOME` overrides `~/.zcode/runtime`; `ZCODE_DIST_BIN_DIR` overrides `~/.local/bin`. These release-only variables do not change CLI/session data directories. Installation writes the `zcode` launcher and preserves existing user data.
 - The former Lite distribution (`pnpm build:lite`, `scripts/build-zcode-lite.mjs`, `dist/zcode-lite`) has been fully removed from the repo; `pnpm build:zcode` is the single distribution build. Do not automatically delete old Lite installations on user machines.
@@ -53,6 +54,7 @@ sequenceDiagram
 4. Build a real release, extract outside the repository, unset workspace module fallbacks, import its TUI/native runtime and interact with it through a pseudo-terminal. Verify first render and clean keyboard exit without sending a model prompt.
 5. Start the same extracted release with `--web`; verify HTML, `/api/server-info`, workspace and WebSocket connection, then stop it.
 6. Run root typecheck, lint and architecture checks. Report actual platform and any unexecuted cross-platform or model-call paths.
+7. Inspect `agent/zcode.cjs`: it is minified and no sourcemap is shipped; `zcode --version` still works.
 
 ## Recorded validation (2026-09-20, open-source branch)
 

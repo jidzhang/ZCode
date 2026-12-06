@@ -1267,6 +1267,43 @@ describe("config adapters", () => {
     }
   });
 
+  it("loads the UI sidebar preference back after patching", async () => {
+    // 回归:uiSchema 未声明 sidebar 时 zod 剥离该键,写盘成功但读回恒为
+    // auto——TUI 侧栏重启即复活。此处锁住读写对称。
+    const dir = await mkdtemp(join(tmpdir(), "zcode-config-"));
+    const path = join(dir, "config.json");
+
+    try {
+      await updateUiSidebarPreferenceInFileConfig(path, "hidden");
+      const loaded = loadFileConfig(path);
+
+      expect(loaded.config.ui?.sidebar).toBe("hidden");
+    } finally {
+      await rm(dir, { force: true, recursive: true });
+    }
+  });
+
+  it("surfaces the UI sidebar preference through the merged config result", async () => {
+    // 回归:ConfigStore.merge 只登记 locale/theme、getAll 白名单装配 ui 时,
+    // configResult.config.ui 丢 sidebar——文件有值但启动读取恒 auto。
+    const root = await mkdtemp(join(tmpdir(), "zcode-config-"));
+    const userPath = join(root, ".zcode", "cli", "config.json");
+
+    try {
+      vi.stubEnv("HOME", root);
+      vi.stubEnv("USERPROFILE", root);
+      await mkdir(join(userPath, ".."), { recursive: true });
+      await writeFile(userPath, JSON.stringify({ ui: { sidebar: "hidden" } }));
+
+      const result = createConfig({ env: {}, userConfigPath: userPath, workingDirectory: root });
+
+      expect(result.config.ui?.sidebar).toBe("hidden");
+    } finally {
+      vi.unstubAllEnvs();
+      await rm(root, { force: true, recursive: true });
+    }
+  });
+
   it("rejects unsupported UI locale values from file config", async () => {
     const dir = await mkdtemp(join(tmpdir(), "zcode-config-"));
     const path = join(dir, "config.json");

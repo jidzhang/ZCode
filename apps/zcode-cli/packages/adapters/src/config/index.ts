@@ -212,6 +212,11 @@ class ConfigStore {
     if (config.ui?.theme !== undefined) {
       this.set(ConfigKey.UiTheme, config.ui.theme, scope);
     }
+    // 侧栏偏好必须进 store,否则 getAll 白名单装配后 config.ui.sidebar 恒缺失,
+    // TUI 启动读偏好永远回落 auto(读写不对称,2026-12-06 探针定位)。
+    if (config.ui?.sidebar !== undefined) {
+      this.set(ConfigKey.UiSidebar, config.ui.sidebar, scope);
+    }
   }
 
   subscribe<K extends ConfigKey>(key: K, handler: Handler<K>): Unsubscribe {
@@ -332,6 +337,7 @@ export class ConfigPortImpl implements ConfigPort {
       ui: {
         locale: this.store.get(ConfigKey.UiLocale) ?? DefaultConfig.ui.locale,
         theme: this.store.get(ConfigKey.UiTheme) ?? DefaultConfig.ui.theme,
+        sidebar: this.store.get(ConfigKey.UiSidebar) ?? DefaultConfig.ui.sidebar,
       },
     };
   }

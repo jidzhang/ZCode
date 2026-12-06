@@ -88,4 +88,3 @@ goto :fail
 echo.
 echo BUILD FAILED
 :end
-PAUSE

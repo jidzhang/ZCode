@@ -126,9 +126,13 @@ export function AppView(props: {
   const queuedInputs = props.queuedInputs ?? [];
   const composerSelection = props.selection?.placement === "composer" ? props.selection : undefined;
   const actionSelection = props.selection && !composerSelection ? props.selection : undefined;
-  // provider 名与 desktop 对齐:providerId 绝不上屏(见 providerDisplayLabel)。
+  // provider 名与 desktop 对齐(见 providerDisplayLabel)。必须用完整清单
+  // options.modelOptions——props.modelOptions 是 /model 弹窗的过滤子集,
+  // 弹窗未激活时恒为空,查不到选中项。
   const providerDisplay = providerDisplayLabel(
-    props.modelOptions.find((option) => modelOptionValue(option) === props.model),
+    (props.options.modelOptions ?? []).find(
+      (option) => modelOptionValue(option) === props.model,
+    ),
   );
   const sidebar = props.sidebarLayout.visible
     ? h(Sidebar, {
@@ -227,6 +231,7 @@ export function AppView(props: {
               model: props.model,
               modelOptions: props.modelOptions,
               modelSelection: props.modelSelection,
+              providerDisplay,
               queuedInputs,
               selection: composerSelection,
               setDraftValue: readOnly ? () => {} : props.setDraftValue,
@@ -256,6 +261,7 @@ export function ComposerInputArea(props: {
   modeOptions: readonly TuiModeOption[];
   modeSelection?: ModeCommandSelectionState;
   model: string;
+  providerDisplay?: string;
   modelOptions: readonly NonNullable<TuiOptions["modelOptions"]>[number][];
   modelSelection?: ModelCommandSelectionState;
   queuedInputs: QueuedInput[];
@@ -266,10 +272,9 @@ export function ComposerInputArea(props: {
   submitValue: (value: string) => void;
   thoughtLevel: string;
 }): React.ReactElement {
-  // provider 名与 desktop 对齐:providerId 绝不上屏(见 providerDisplayLabel)。
-  const providerDisplay = providerDisplayLabel(
-    props.modelOptions.find((option) => modelOptionValue(option) === props.model),
-  );
+  // provider 名由 AppView 从完整清单(options.modelOptions)派生后传入;
+  // 这里不再自查 props.modelOptions(那是 /model 弹窗的过滤子集,常态为空)。
+  const providerDisplay = props.providerDisplay;
   return h(
     React.Fragment,
     null,

@@ -31,12 +31,48 @@ const assetPrefix = "zcode-tui-runtime/";
 const manifestAssetKey = `${assetPrefix}manifest.json`;
 const packageEntryPath = "node_modules/@zcode/tui/dist/index.js";
 const manifestFileName = "manifest.json";
+// TUI 运行时两套包名:workspace/tar.gz/桌面渠道始终安装 workspace 包,保持首选;
+// npm 渠道只发布闭包打包后的发行包。回退包名必须是变量形式的动态 import:
+// 字面量会让 esbuild 在打包期解析这个 workspace 里不存在的包并直接失败。
+const workspaceTuiPackageName = "@zcode/tui";
+const publishedTuiPackageName = "@dc99-tech/zcode-tui";
+
+type TuiModuleLoader = (specifier: string) => Promise<unknown>;
+
+const defaultTuiModuleLoader: TuiModuleLoader = (specifier) => import(specifier);
+
+export const isModuleNotFoundError = (error: unknown): boolean =>
+  typeof error === "object" &&
+  error !== null &&
+  (error as NodeJS.ErrnoException).code === "ERR_MODULE_NOT_FOUND";
+
+// 非 SEA 的 Node 运行时:先解析 workspace 包(现有渠道零变化),仅当抛出
+// ERR_MODULE_NOT_FOUND(npm 全局树里没有 @zcode/tui)才回退发行包;其余错误
+// 原样上抛,不把 TUI 自身的运行时故障吞进回退。loader 可注入供单元测试。
+export const loadNodeTuiRuntime = async (
+  loadModule: TuiModuleLoader = defaultTuiModuleLoader,
+): Promise<TuiRuntimeModule> => {
+  try {
+    return (await loadModule(workspaceTuiPackageName)) as TuiRuntimeModule;
+  } catch (error) {
+    if (!isModuleNotFoundError(error)) throw error;
+  }
+
+  try {
+    return (await loadModule(publishedTuiPackageName)) as TuiRuntimeModule;
+  } catch (publishedError) {
+    throw new Error(
+      `Neither ${workspaceTuiPackageName} nor ${publishedTuiPackageName} could be loaded as the TUI runtime.`,
+      { cause: publishedError },
+    );
+  }
+};
 
 export const loadTuiRuntime = async (): Promise<TuiRuntimeModule> => {
   const sea = await import("node:sea");
 
   if (!sea.isSea()) {
-    return await import("@zcode/tui");
+    return await loadNodeTuiRuntime();
   }
 
   const runtimeDirectory = await ensureSeaTuiRuntime(sea);

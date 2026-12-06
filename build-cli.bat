@@ -55,7 +55,10 @@ popd
 if not defined DO_INSTALL goto :done_no_install
 
 echo Installing local tarballs into the global npm prefix ...
-call npm i -g --allow-scripts=unsafe-pointer "%PKG_DIR%\zcode-cli\dc99-tech-zcode-cli-%PKG_VERSION%.tgz" "%PKG_DIR%\zcode-tui\dc99-tech-zcode-tui-%PKG_VERSION%.tgz"
+rem The --allow-scripts list REPLACES the user .npmrc allowScripts setting for
+rem this install (npm ignores the rc file when the flag is present), so both
+rem native-optional packages must be listed or their scripts get blocked.
+call npm i -g --allow-scripts=koffi,unsafe-pointer "%PKG_DIR%\zcode-cli\dc99-tech-zcode-cli-%PKG_VERSION%.tgz" "%PKG_DIR%\zcode-tui\dc99-tech-zcode-tui-%PKG_VERSION%.tgz"
 if errorlevel 1 goto :fail
 
 echo.

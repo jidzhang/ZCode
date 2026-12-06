@@ -144,7 +144,7 @@ jobs:
         shell: bash
       - name: Pack tarballs
         run: |
-          VERSION=$(node -p "require('./apps/zcode-cli/package.json').version")
+          VERSION=$(node -p "require('./package.json').version")
           (cd "dist/zcode/npm/$VERSION/zcode-cli" && npm pack)
           (cd "dist/zcode/npm/$VERSION/zcode-tui" && npm pack)
         shell: bash
@@ -153,7 +153,7 @@ jobs:
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
         run: |
-          VERSION=$(node -p "require('./apps/zcode-cli/package.json').version")
+          VERSION=$(node -p "require('./package.json').version")
           if npm view "@dc99-tech/zcode-cli@$VERSION" version --registry https://registry.npmjs.org >/dev/null 2>&1; then
             echo "[publish-npm] $VERSION already published; skipping"
           else

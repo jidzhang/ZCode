@@ -354,7 +354,9 @@ async function main() {
     run("pnpm", ["--filter", "@zcode/cli...", "build"]);
   }
 
-  const version = await readRootPackageVersion({ root: resolve(root, "apps/zcode-cli") });
+  // 版本轴与桌面/发布 tag 同线(根 package.json),保证 npm 包、tag、桌面安装器
+  // 三处版本一致;apps/zcode-cli 的独立版本线不再用于发布。
+  const version = await readRootPackageVersion({ root });
   const tuiRequireFrom = resolve(root, tuiEntryBundle);
   const cliRequireFrom = resolve(root, cliEntryBundle);
   const tuiDependencyVersions = resolveDependencyVersions({

@@ -161,8 +161,10 @@ export const buildCli = async ({
   minify = true,
   sourcemap = false,
   env = process.env,
+  // 版本轴统一(2026-12-06 定案):--version 与 npm 包版本取仓库根 package.json,
+  // 与桌面端/发布 tag 同线;apps/zcode-cli 的独立版本线不再驱动运行时显示。
   version = readRootPackageVersion({
-    root: rootDirectory,
+    root: resolve(rootDirectory, "../.."),
   }),
 } = {}) => {
   const cliVersion = await version;

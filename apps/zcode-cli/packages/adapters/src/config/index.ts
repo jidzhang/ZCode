@@ -475,11 +475,13 @@ export {
   addSuppressedBuiltinInFileConfig,
   removeSuppressedBuiltinInFileConfig,
   updateUiLocaleInFileConfig,
+  updateUiSidebarPreferenceInFileConfig,
   type PluginEnabledPatchResult,
   type PluginOptionsPatchResult,
   type PluginRemovePatchResult,
   type SuppressedBuiltinPatchResult,
   type UiLocalePatchResult,
+  type UiSidebarPreferencePatchResult,
 } from "./file-config.adapter.js";
 export { parseEnvConfig, getToolConcurrencyConfig } from "./env-config.adapter.js";
 export { ZCodeConfigFileSchema, type ZCodeConfigFile } from "./schema.js";

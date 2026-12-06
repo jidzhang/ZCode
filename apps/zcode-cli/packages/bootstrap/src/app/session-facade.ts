@@ -1,4 +1,8 @@
-import { updateUiLocaleInFileConfig, type ConfigResult } from "@zcode/adapters/config";
+import {
+  updateUiLocaleInFileConfig,
+  updateUiSidebarPreferenceInFileConfig,
+  type ConfigResult,
+} from "@zcode/adapters/config";
 import {
   McpResourceSubscribeUnsupportedError,
   resolveMcpToolVisibility,
@@ -76,6 +80,8 @@ type SessionFacade = Pick<
   | "getDefaultThoughtLevel"
   | "getThoughtLevel"
   | "getTheme"
+  | "getSidebarPreference"
+  | "setSidebarPreference"
   | "listCheckpoints"
   | "listMcpServers"
   | "getMcpToolVisibility"
@@ -339,6 +345,14 @@ export function createSessionFacade(deps: CreateSessionFacadeDeps): SessionFacad
     getModel: () => formatLegacyRuntimeModelValue(readUserModelSelection(deps)),
     getLocale: () => currentLocale,
     getTheme: () => deps.configResult.config.ui.theme as UiThemePreference,
+    getSidebarPreference: () => deps.configResult.config.ui.sidebar ?? "auto",
+    setSidebarPreference: async (preference) => {
+      // 与 setLocale 同通道:写用户级文件配置(带文件锁/原子写)再更新内存投影,
+      // 下次启动 TUI 从 config.ui.sidebar 恢复侧栏偏好。
+      const configPath = getLocaleConfigPath(deps.configResult);
+      await updateUiSidebarPreferenceInFileConfig(configPath, preference);
+      deps.configResult.config.ui.sidebar = preference;
+    },
     getDefaultThoughtLevel: () => {
       const registryState = currentRegistrySelection();
       return registryState.owned

@@ -4,7 +4,7 @@ import { existsSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 
 import { mkdir, readFile, rename, unlink, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
-import type { RuntimeConfigPatch, UiLocale } from "@zcode/contracts";
+import type { RuntimeConfigPatch, UiLocale, UiSidebarPreference } from "@zcode/contracts";
 import { z } from "zod";
 import { withFileLock } from "@zcode/shared/node";
 import {
@@ -33,6 +33,11 @@ export interface LoadedConfig {
 
 export interface UiLocalePatchResult {
   locale: UiLocale;
+  path: string;
+}
+
+export interface UiSidebarPreferencePatchResult {
+  preference: UiSidebarPreference;
   path: string;
 }
 
@@ -259,6 +264,33 @@ export async function updateUiLocaleInFileConfig(
     await atomicWriteJson(resolvedPath, next);
     return {
       locale,
+      path: resolvedPath,
+    };
+  });
+}
+
+/**
+ * Patch only the TUI sidebar preference in a JSON config file.
+ * 与 updateUiLocaleInFileConfig 同一套文件锁 + 原子写模式。
+ */
+export async function updateUiSidebarPreferenceInFileConfig(
+  filePath: string,
+  preference: UiSidebarPreference,
+): Promise<UiSidebarPreferencePatchResult> {
+  const resolvedPath = resolvePath(filePath);
+  return withFileLock(resolvedPath, async () => {
+    const parsed = await readJsonConfigFileOrEmpty(resolvedPath);
+    const currentUi = isRecord(parsed.ui) ? parsed.ui : {};
+
+    await atomicWriteJson(resolvedPath, {
+      ...parsed,
+      ui: {
+        ...currentUi,
+        sidebar: preference,
+      },
+    });
+    return {
+      preference,
       path: resolvedPath,
     };
   });

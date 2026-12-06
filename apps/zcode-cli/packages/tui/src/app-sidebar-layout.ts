@@ -1,6 +1,7 @@
 import { RGBA } from "@mbears/opentui-core";
 import { useTerminalDimensions } from "@mbears/opentui-react";
 import { useCallback, useMemo, useState } from "react";
+import type { UiSidebarPreference } from "@zcode/contracts";
 
 export const SIDEBAR_WIDTH = 42;
 export const SIDEBAR_HORIZONTAL_PADDING_COLUMNS = 1;
@@ -8,7 +9,7 @@ export const SIDEBAR_CONTENT_WIDTH = SIDEBAR_WIDTH - SIDEBAR_HORIZONTAL_PADDING_
 const SIDEBAR_AUTO_VISIBLE_BREAKPOINT = 120;
 export const SIDEBAR_OVERLAY_BACKGROUND = RGBA.fromInts(0, 0, 0, 70);
 
-type SidebarPreference = "auto" | "hidden";
+type SidebarPreference = UiSidebarPreference;
 export type SidebarSectionId = "apis" | "mcp" | "modifiedFiles" | "todos" | "subagents";
 export type SidebarSectionExpansion = Record<SidebarSectionId, boolean>;
 
@@ -45,9 +46,21 @@ export const DEFAULT_SIDEBAR_STATE: SidebarControllerState = {
   },
 };
 
-export function useSidebarController(): SidebarController {
+export function useSidebarController(options?: {
+  /** 用户持久化偏好(config.ui.sidebar);缺省 auto(按终端宽度自适应)。 */
+  initialPreference?: SidebarPreference;
+  /** 偏好变化时上报;持久化所有权留在 CLI(用户级配置文件)。 */
+  onPreferenceChange?: (preference: SidebarPreference) => void;
+}): SidebarController {
   const { width } = useTerminalDimensions();
-  const [state, setState] = useState<SidebarControllerState>(DEFAULT_SIDEBAR_STATE);
+  // 解构出函数引用作为依赖:oxlint 对 `options?.onPreferenceChange` 可选链
+  // 依赖同时报 missing(options)与 unnecessary(options.o...)互相矛盾,解构
+  // 后依赖语义明确——只在回调引用变化时重建。
+  const onPreferenceChange = options?.onPreferenceChange;
+  const [state, setState] = useState<SidebarControllerState>({
+    ...DEFAULT_SIDEBAR_STATE,
+    preference: options?.initialPreference ?? DEFAULT_SIDEBAR_STATE.preference,
+  });
   const terminalWidth = Math.floor(width);
   const layout = useMemo(
     () => sidebarLayoutForTerminal(terminalWidth, state),
@@ -58,8 +71,12 @@ export function useSidebarController(): SidebarController {
     const nextLayout = sidebarLayoutForTerminal(terminalWidth, nextState);
 
     setState(nextState);
+    // 偏好持久化:仅在用户显式切换产生新偏好时上报,不覆盖存储里的同值。
+    if (nextState.preference !== state.preference) {
+      onPreferenceChange?.(nextState.preference);
+    }
     return nextLayout.visible;
-  }, [state, terminalWidth]);
+  }, [state, terminalWidth, onPreferenceChange]);
   const toggleSidebarSection = useCallback(
     (section: SidebarSectionId) => {
       const sections = toggleSidebarSectionState(state.sections, section);
@@ -100,6 +117,16 @@ export function toggleSidebarState(
 ): SidebarControllerState {
   const layout = sidebarLayoutForTerminal(terminalWidth, state);
   if (layout.visible) {
+    // 窄终端 overlay 的开合是临时态(spec Persistence:never persisted),不得
+    // 写偏好;只有宽终端 docked 侧栏的显式隐藏才落为 hidden。否则窄终端用户
+    // 开关一次 overlay,会把 hidden 持久化,下次宽终端启动侧栏也消失。
+    if (!layout.wide) {
+      return {
+        narrowOverlayOpen: false,
+        preference: state.preference,
+        sections: state.sections,
+      };
+    }
     return {
       narrowOverlayOpen: false,
       preference: "hidden",

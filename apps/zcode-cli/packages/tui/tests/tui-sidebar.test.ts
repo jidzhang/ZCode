@@ -269,6 +269,36 @@ test("sidebar toggle hides visible panes and opens narrow panes as overlays", ()
   });
 });
 
+test("explicit hide persists as hidden preference and survives wide terminals", () => {
+  // 用户显式隐藏:偏好落为 hidden,宽终端重启后(config 读回 hidden)仍不显示。
+  const hidden = toggleSidebarState(DEFAULT_SIDEBAR_STATE, 140);
+  assert.equal(hidden.preference, "hidden");
+  assert.deepEqual(sidebarLayoutForTerminal(140, { ...DEFAULT_SIDEBAR_STATE, preference: "hidden" }), {
+    overlay: false,
+    reservedWidth: 0,
+    visible: false,
+    wide: true,
+  });
+});
+
+test("re-showing a hidden sidebar returns to auto and re-persists", () => {
+  const hidden = { ...DEFAULT_SIDEBAR_STATE, preference: "hidden" as const };
+  const restored = toggleSidebarState(hidden, 140);
+  assert.equal(restored.preference, "auto");
+  assert.equal(sidebarLayoutForTerminal(140, restored).visible, true);
+});
+
+test("narrow overlay toggles never touch the persisted preference", () => {
+  // 窄终端 overlay 开合是临时态,spec 规定不持久化:偏好保持 auto。
+  const open = toggleSidebarState(DEFAULT_SIDEBAR_STATE, 80);
+  assert.equal(open.preference, "auto");
+  assert.equal(open.narrowOverlayOpen, true);
+
+  const closed = toggleSidebarState(open, 80);
+  assert.equal(closed.preference, "auto");
+  assert.equal(closed.narrowOverlayOpen, false);
+});
+
 test("sidebar section toggles preserve the other section", () => {
   // 子代理与 Todos 也成为可折叠区块，默认展开，切换其一不影响其他区块。
   assert.deepEqual(toggleSidebarSectionState(DEFAULT_SIDEBAR_STATE.sections, "modifiedFiles"), {

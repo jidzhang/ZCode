@@ -12,6 +12,7 @@ import type {
   SessionProjection,
   SupportedLocale,
   ToolResultDisplayPayload,
+  UiSidebarPreference,
   UiThemeMode,
   UiThemePreference,
   TurnId,
@@ -22,7 +23,14 @@ export type TuiContextUsage = Pick<SessionProjection, "contextUsed" | "contextWi
 
 export type TuiSessionMetadata = Pick<
   TuiSubmitPromptResult,
-  "locale" | "model" | "theme" | "thoughtLevel" | "modelOptions" | "effortOptions" | "loginRequired"
+  | "locale"
+  | "model"
+  | "theme"
+  | "sidebarPreference"
+  | "thoughtLevel"
+  | "modelOptions"
+  | "effortOptions"
+  | "loginRequired"
 >;
 
 export type TuiSwitchableMode = Extract<
@@ -157,6 +165,7 @@ export type TuiSubmitPromptResult = {
   mode?: CollaborationMode;
   model?: string;
   theme?: UiThemePreference;
+  sidebarPreference?: UiSidebarPreference;
   projection?: Partial<TuiContextUsage>;
   response: string;
   resetSessionProjection?: boolean;
@@ -314,6 +323,9 @@ export type TuiOptions = {
   loginRequired?: boolean;
   locale?: SupportedLocale;
   theme?: UiThemePreference;
+  sidebarPreference?: UiSidebarPreference;
+  /** 侧栏偏好变化时由 TUI 调用;持久化所有权留在 CLI(config 文件),runtime 不落 TUI。 */
+  persistSidebarPreference?: (preference: UiSidebarPreference) => void | Promise<void>;
   initialThemeMode?: UiThemeMode;
   developerMode?: boolean;
   version?: string;
@@ -339,6 +351,8 @@ export type TuiOptions = {
   effortOptions?: readonly TuiEffortOption[];
   modelOptions?: readonly TuiModelOption[];
   listModelOptions?: () => Promise<readonly TuiModelOption[]>;
+  /** 侧栏偏好写通道;持久化所有权留在 CLI(用户级配置文件)。 */
+  setSidebarPreference?: (preference: UiSidebarPreference) => Promise<void>;
   slashCommands?: readonly TuiSlashCommandSuggestion[];
   submitPrompt: TuiSubmitPrompt;
   subscribeSessionEvents?: TuiSubscribeSessionEvents;
@@ -355,6 +369,7 @@ export type TuiStartupOptions = Pick<
   | "loginRequired"
   | "locale"
   | "theme"
+  | "sidebarPreference"
   | "modelOptions"
   | "effortOptions"
   | "slashCommands"

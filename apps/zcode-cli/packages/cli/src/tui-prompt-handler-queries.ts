@@ -11,6 +11,7 @@ export async function readTuiSessionMetadata(app: CommandCenterApp): Promise<Tui
     locale: app.getLocale?.(),
     model: app.getModel?.(),
     theme: app.getTheme?.(),
+    sidebarPreference: app.getSidebarPreference?.(),
     thoughtLevel: app.getThoughtLevel?.(),
     modelOptions,
     effortOptions: (await listAppEffortOptions(app)) ?? [],
@@ -51,6 +52,11 @@ export const attachTuiAppQueries = (
   submitPrompt.listModelOptions = async () => {
     const activeApp = await getApp();
     return activeApp.listModels?.() ?? [];
+  };
+
+  submitPrompt.setSidebarPreference = async (preference) => {
+    const activeApp = await getApp();
+    await activeApp.setSidebarPreference?.(preference);
   };
 
   submitPrompt.listEffortOptions = async () => {

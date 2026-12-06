@@ -254,6 +254,8 @@ export interface RuntimeConfig {
   ui: {
     locale: UiLocale;
     theme: UiThemePreference;
+    /** TUI 侧栏显式偏好:用户 Ctrl+X B 切换后持久化;缺省 auto(按终端宽度自适应)。 */
+    sidebar?: UiSidebarPreference;
   };
 }
 
@@ -280,6 +282,7 @@ export type SupportedLocale = "en-US" | "zh-CN";
 export type UiLocale = SupportedLocale | "auto";
 export type UiThemeMode = "dark" | "light";
 export type UiThemePreference = UiThemeMode | "auto";
+export type UiSidebarPreference = "auto" | "hidden";
 
 export const DEFAULT_MODEL_STREAM_IDLE_TIMEOUT_MS = 600_000;
 

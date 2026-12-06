@@ -6,6 +6,7 @@ import {
   createConfigWithPluginMigrations,
   resolveWorkspaceStorageDir,
   updateUiLocaleInFileConfig,
+  updateUiSidebarPreferenceInFileConfig,
 } from "../src/config/index.js";
 import { parseEnvConfig } from "../src/config/env-config.adapter.js";
 import {
@@ -1201,6 +1202,64 @@ describe("config adapters", () => {
       expect(written).toEqual({
         ui: {
           locale: "auto",
+        },
+      });
+    } finally {
+      await rm(dir, { force: true, recursive: true });
+    }
+  });
+
+  it("patches UI sidebar preference without dropping sibling config", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "zcode-config-"));
+    const path = join(dir, "config.json");
+
+    try {
+      await writeFile(
+        path,
+        JSON.stringify({
+          model: {
+            main: "openai/gpt-5.1",
+          },
+          ui: {
+            density: "compact",
+            locale: "zh-CN",
+          },
+        }),
+      );
+
+      const result = await updateUiSidebarPreferenceInFileConfig(path, "hidden");
+      const written = JSON.parse(await readFile(path, "utf-8"));
+
+      expect(result).toEqual({
+        preference: "hidden",
+        path,
+      });
+      expect(written).toMatchObject({
+        model: {
+          main: "openai/gpt-5.1",
+        },
+        ui: {
+          density: "compact",
+          locale: "zh-CN",
+          sidebar: "hidden",
+        },
+      });
+    } finally {
+      await rm(dir, { force: true, recursive: true });
+    }
+  });
+
+  it("creates config files when patching UI sidebar preference", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "zcode-config-"));
+    const path = join(dir, "nested", "config.json");
+
+    try {
+      await updateUiSidebarPreferenceInFileConfig(path, "auto");
+      const written = JSON.parse(await readFile(path, "utf-8"));
+
+      expect(written).toEqual({
+        ui: {
+          sidebar: "auto",
         },
       });
     } finally {

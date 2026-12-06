@@ -40,6 +40,18 @@ and composer room in narrower terminals.
 - Any non-sidebar key clears the armed leader state and continues through the
   normal keyboard path.
 
+## Persistence
+
+- The user's explicit sidebar preference persists across runs in the user
+  config file under `ui.sidebar` (`"auto" | "hidden"`), following the same
+  read/write channel as `ui.theme` and `ui.locale` (file-locked atomic patch,
+  ownership stays in the CLI).
+- Startup reads `config.ui.sidebar` into the sidebar controller before the
+  first paint (via `loadStartupOptions`); toggling reports the new preference
+  through `persistSidebarPreference` and the CLI writes it.
+- Narrow-terminal overlay open/close is transient and never persisted; only
+  the explicit `auto`/`hidden` preference is stored.
+
 ## State And Boundaries
 
 - The state is local TUI presentation state only. It does not affect session,

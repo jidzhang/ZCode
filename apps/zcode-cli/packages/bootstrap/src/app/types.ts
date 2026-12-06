@@ -71,6 +71,7 @@ import type {
   TurnInputIntentMetadata,
   TurnSteerResult,
   UiLocale,
+  UiSidebarPreference,
   UiThemePreference,
   WorkflowEvent,
   WorkflowRunListItem,
@@ -400,6 +401,9 @@ export interface ZCodeApp {
   getModelOption?(selection: ModelSelection): ZCodeModelOption | undefined;
   getLocale(): SupportedLocale;
   getTheme(): UiThemePreference;
+  /** TUI 侧栏持久化偏好;缺省 "auto"(按终端宽度自适应)。 */
+  getSidebarPreference(): UiSidebarPreference;
+  setSidebarPreference(preference: UiSidebarPreference): Promise<void>;
   getDefaultThoughtLevel(): string | undefined;
   getThoughtLevel(): string | undefined;
   loadSessionTranscript(): Promise<SessionTranscriptMessage[]>;

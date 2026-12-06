@@ -88,11 +88,17 @@ export const runTuiCommand = async (
             loginRequired: metadata.loginRequired,
             locale: metadata.locale ?? startupLocale,
             theme: metadata.theme ?? "auto",
+            sidebarPreference: metadata.sidebarPreference ?? "auto",
             modelOptions: metadata.modelOptions,
             effortOptions: metadata.effortOptions,
             slashCommands: listSlashCommandSuggestions(customCommands, { workflowMode }),
             workspaceGitBranch,
           };
+        },
+        // 侧栏偏好持久化所有权留在 CLI:写用户级配置文件(config.ui.sidebar),
+        // TUI 只上报变化,不落任何存储。
+        persistSidebarPreference: async (preference) => {
+          await promptHandler.setSidebarPreference?.(preference);
         },
         locale: startupLocale,
         developerMode,

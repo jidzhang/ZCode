@@ -98,7 +98,13 @@ export function TuiApp({
   const [inputCursorToEndVersion, setInputCursorToEndVersion] = useState(0);
   // dwf 运行态镜像：共享 reducer 逐事件维护 + 冷启动一次性补种，无第二时钟。
   const workflowRuns = useTuiWorkflowRuns({ copy: copy.tui, options, setMessages });
-  const sidebar = useSidebarController();
+  const sidebar = useSidebarController({
+    initialPreference: options.sidebarPreference,
+    // 持久化所有权留在 CLI(写用户级配置文件);TUI 只上报变化。
+    onPreferenceChange: (preference) => {
+      void options.persistSidebarPreference?.(preference);
+    },
+  });
   const subagents = useSubagents(options);
 
   const abortControllerRef = useRef<AbortController | undefined>(undefined);

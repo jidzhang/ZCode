@@ -33,13 +33,14 @@ const loadKernel32 = async (): Promise<Kernel32Bindings> => {
   const library = koffi.load("kernel32.dll");
   // koffi 2.15.6 的 func(name, ret) 两参形式会被重载解析当成原型串,"Unknown or
   // invalid type name"——参数类型数组(含无参函数的空数组)必须显式传。
-  const bind =
+  const bindRaw =
     (name: string, returnType: string, parameterTypes: string[]) =>
     (...args: unknown[]): unknown =>
       (library.func(name, returnType, parameterTypes) as (...args: unknown[]) => unknown)(...args);
   return {
-    getConsoleOutputCp: bind("GetConsoleOutputCP", "uint32", []),
-    setConsoleOutputCp: bind("SetConsoleOutputCP", "int", ["uint32"]),
+    getConsoleOutputCp: (): number => bindRaw("GetConsoleOutputCP", "uint32", [])() as number,
+    setConsoleOutputCp: (codePage: number): number =>
+      bindRaw("SetConsoleOutputCP", "int", ["uint32"])(codePage) as number,
   };
 };
 

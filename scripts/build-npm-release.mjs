@@ -298,12 +298,26 @@ export const buildTuiClosureBundle = async ({ workspaceRoot = root, outfile }) =
   return metafile;
 };
 
+// 发布渠道必须内嵌生产 provider 配置:stageBuiltinProviderConfig 按 ZCODE_ENV
+// 在生产/测试配置间选择,本地默认构建会内嵌测试配置(实测深比较证实),发出去
+// 会把测试供应商配置交付给用户。这里与生产配置深比较,两种构建模式都兜住。
+const assertProductionProviderConfig = async (providerFile) => {
+  const staged = await readJson(providerFile);
+  const production = await readJson(resolve(root, "config/provider/zcode-builtin.json"));
+  if (JSON.stringify(staged) !== JSON.stringify(production)) {
+    throw new Error(
+      `Staged provider config does not match production (${providerFile}). Rebuild the CLI with ZCODE_ENV=production.`,
+    );
+  }
+};
+
 const stageMainPackage = async ({ stagingRoot, version, dependencyVersions }) => {
   const cliDist = resolve(root, "apps/zcode-cli/packages/cli/dist");
   const packageRoot = resolve(stagingRoot, "zcode-cli");
   await assertFile(resolve(cliDist, "zcode.cjs"), "CLI bundle");
   await assertFile(resolve(cliDist, "provider/zcode-builtin.json"), "Agent provider config");
   await assertFile(resolve(cliDist, "THIRD-PARTY-NOTICES.md"), "third-party notices");
+  await assertProductionProviderConfig(resolve(cliDist, "provider/zcode-builtin.json"));
 
   await rm(packageRoot, { force: true, recursive: true });
   await mkdir(packageRoot, { recursive: true });

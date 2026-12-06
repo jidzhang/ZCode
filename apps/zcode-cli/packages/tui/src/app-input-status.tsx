@@ -134,7 +134,7 @@ export function inputComposerStatusRow({
 }: {
   contentWidth?: number;
   model: string;
-  /** 可上屏的 provider 名(providerDisplayLabel 结果);缺省显示 "-",绝不显示 providerId。 */
+  /** 可上屏的 provider 名(providerDisplayLabel 结果);缺省回退 ref 里的 providerId。 */
   providerDisplay?: string;
   thoughtLevel: string;
 }): React.ReactElement {
@@ -175,8 +175,8 @@ export function inputComposerStatusParts(
   const thought = thoughtLevel.trim();
   return fitComposerStatusParts(
     {
-      // provider 名与 desktop 对齐:providerId 绝不上屏,无有效名字显示 "-"。
-      provider: providerDisplay?.trim() || "-",
+      // provider 名与 desktop 一致:有名字显示名字,缺失回退 ref 里的 providerId。
+      provider: providerDisplay?.trim() || modelParts.provider,
       model: modelParts.model,
       thought: thought || "-",
     },

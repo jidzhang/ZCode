@@ -37,15 +37,13 @@ export function modelOptionValue(model: TuiModelOption): string {
 }
 
 /**
- * provider 名的上屏规则,与 desktop 对齐(useWorkflowSubagentModelProviderName):
- * providerId 绝不上屏——团队套餐的它是 UUID,自定义 provider 的它是随手起名。
- * 返回空串表示没有可上屏的名字,调用方折叠该段或显示 "-"。
- * (bootstrap 侧 providerLabel 缺省回退为 providerId,所以等于 id 也视为没有。)
+ * provider 名的上屏规则,与 desktop 模型菜单分组一致(modelSelectionGroups):
+ * `providerName || providerId`——providerName(bootstrap 派生为 providerLabel)
+ * 存在显示名字,缺失回退 providerId。不要采用"id 绝不上屏"的特殊场景规则
+ * (useWorkflowSubagentModelProviderName,仅限 workflow 子代理展示)。
  */
 export function providerDisplayLabel(
   option: Pick<TuiModelOption, "ref" | "providerLabel"> | undefined,
 ): string {
-  const label = option?.providerLabel?.trim();
-  if (!label || label === option?.ref.providerId.trim()) return "";
-  return label;
+  return option?.providerLabel?.trim() || option?.ref.providerId.trim() || "";
 }

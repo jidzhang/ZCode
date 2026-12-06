@@ -20,7 +20,7 @@ test("splits the current provider and model rows in the run section", () => {
       ...baseSidebarState,
       developerMode: true,
       model: "gateway/openai/gpt-5.5",
-      // provider 名与 desktop 对齐:providerId 绝不上屏,有有效名字显示名字。
+      // provider 名与 desktop 一致:providerName 存在显示名字。
       providerDisplay: "OpenAI 中转",
     }),
   );
@@ -29,7 +29,7 @@ test("splits the current provider and model rows in the run section", () => {
   assert.ok(lines.includes("Model     openai/gpt-5.5"));
 });
 
-test("run section never shows the raw providerId even when a name is missing", () => {
+test("run section falls back to the ref providerId when no name exists", () => {
   const lines = collectTextLines(
     Sidebar({
       ...baseSidebarState,
@@ -38,9 +38,8 @@ test("run section never shows the raw providerId even when a name is missing", (
     }),
   );
 
-  assert.ok(lines.includes("Provider  -"));
+  assert.ok(lines.includes("Provider  gateway"));
   assert.ok(lines.includes("Model     openai/gpt-5.5"));
-  assert.ok(!lines.some((line) => line.includes("gateway")));
 });
 
 test("uses a blank provider placeholder for bare model ids", () => {

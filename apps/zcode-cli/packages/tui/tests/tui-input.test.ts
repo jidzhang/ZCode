@@ -102,7 +102,7 @@ test("renders model, muted provider, and thought in the composer status row", ()
   const nodes = collectTextNodes(
     inputComposerStatusRow({
       model: "default-deepseek/deepseek-v4-pro",
-      // provider 名与 desktop 对齐:providerId 绝不上屏,无有效名字显示 "-"。
+      // provider 名与 desktop 一致:providerName 存在显示名字。
       providerDisplay: "DeepSeek 官方",
       thoughtLevel: "max",
     }),
@@ -122,17 +122,17 @@ test("renders model, muted provider, and thought in the composer status row", ()
   });
 });
 
-test("composer status row falls back to - when no usable provider name exists", () => {
+test("composer status row falls back to the ref providerId when no name exists", () => {
   const nodes = collectTextNodes(
     inputComposerStatusRow({
       model: "team-plan/glm-4.6",
-      // providerLabel 缺省回退为 providerId,等于 id 时视为没有名字,绝不亮 id。
+      // providerLabel 缺省回退为 providerId;desktop 菜单同样回退 id。
       providerDisplay: undefined,
       thoughtLevel: "high",
     }),
   );
 
-  assert.equal(nodes.map((node) => node.text).join(""), "glm-4.6 - | high");
+  assert.equal(nodes.map((node) => node.text).join(""), "glm-4.6 team-plan | high");
 });
 
 test("formats and renders the active status context meter on the right", () => {

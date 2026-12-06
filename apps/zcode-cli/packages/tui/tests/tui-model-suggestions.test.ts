@@ -35,8 +35,7 @@ function modelOption(
       outputFormat: { supportsText: true },
     },
     ...(disabledReason ? { disabledReason } : {}),
-    // provider 名上屏规则与 desktop 对齐:providerId 绝不上屏,providerLabel
-    // 缺失或等于 providerId 时该列折叠。
+    // provider 名上屏与 desktop 一致:providerName 存在显示名字,缺失回退 id。
     ...(providerLabel ? { providerLabel } : {}),
   };
 }
@@ -111,8 +110,10 @@ test("renders model suggestions with model names first and muted right providers
       "> ",
       "gpt-lite",
       "  no plan",
+      "openai",
       "  ",
       "Sonnet",
+      "anthropic",
     ],
   );
   assert.equal(lines[5]?.style.fg, palette.accent);

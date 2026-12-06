@@ -69,15 +69,18 @@ function InputActiveStatusContent({
 export function InputComposerStatus({
   contentWidth,
   model,
+  providerDisplay,
   thoughtLevel,
 }: {
   contentWidth?: number;
   model: string;
+  providerDisplay?: string;
   thoughtLevel: string;
 }): React.ReactElement {
   return inputComposerStatusRow({
     contentWidth,
     model,
+    providerDisplay,
     thoughtLevel,
   });
 }
@@ -126,16 +129,20 @@ export function inputActiveStatusRow(
 export function inputComposerStatusRow({
   contentWidth,
   model,
+  providerDisplay,
   thoughtLevel,
 }: {
   contentWidth?: number;
   model: string;
+  /** 可上屏的 provider 名(providerDisplayLabel 结果);缺省显示 "-",绝不显示 providerId。 */
+  providerDisplay?: string;
   thoughtLevel: string;
 }): React.ReactElement {
   const parts = inputComposerStatusParts(
     model,
     thoughtLevel,
     composerStatusMetadataWidth(contentWidth),
+    providerDisplay,
   );
   return h(
     "box",
@@ -162,12 +169,15 @@ export function inputComposerStatusParts(
   modelSelection: string,
   thoughtLevel: string,
   maxWidth?: number,
+  providerDisplay?: string,
 ): InputComposerStatusParts {
   const modelParts = modelDisplayParts(modelSelection);
   const thought = thoughtLevel.trim();
   return fitComposerStatusParts(
     {
-      ...modelParts,
+      // provider 名与 desktop 对齐:providerId 绝不上屏,无有效名字显示 "-"。
+      provider: providerDisplay?.trim() || "-",
+      model: modelParts.model,
       thought: thought || "-",
     },
     maxWidth,

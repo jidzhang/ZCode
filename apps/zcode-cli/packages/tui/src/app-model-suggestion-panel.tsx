@@ -1,7 +1,7 @@
 import React from "react";
 import { visibleModelOptionWindow } from "./app-input.js";
 import { palette } from "./app-model.js";
-import { modelOptionValue } from "./app-model-ref.js";
+import { modelOptionValue, providerDisplayLabel } from "./app-model-ref.js";
 import { displayWidth, truncateDisplay } from "./app-terminal-width.js";
 import type { TuiModelOption } from "./types.js";
 
@@ -179,7 +179,7 @@ function modelOptionDisplayParts(model: TuiModelOption, current: boolean): Model
   return {
     meta,
     model: modelName,
-    provider: model.providerLabel || model.ref.providerId,
+    provider: providerDisplayLabel(model),
   };
 }
 

@@ -63,6 +63,7 @@ export function InputPane({
   onInput,
   onSubmit,
   editorRef,
+  providerDisplay,
   resetCursorToEndVersion,
   thoughtLevel,
   value,
@@ -74,6 +75,7 @@ export function InputPane({
   focused: boolean;
   mode?: string;
   model: string;
+  providerDisplay?: string;
   onInput: (value: string) => void;
   onSubmit: (value: string) => void;
   resetCursorToEndVersion: number;
@@ -160,6 +162,7 @@ export function InputPane({
     h(InputComposerStatus, {
       contentWidth: inputPaneStatusContentWidth(contentWidth),
       model,
+      providerDisplay,
       thoughtLevel,
     }),
   );

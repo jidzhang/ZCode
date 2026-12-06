@@ -19,6 +19,7 @@ function modelOption(
   modelId: string,
   label: string,
   disabledReason?: string,
+  providerLabel?: string,
 ): TuiModelOption {
   return {
     ref: { providerId, modelId },
@@ -34,11 +35,14 @@ function modelOption(
       outputFormat: { supportsText: true },
     },
     ...(disabledReason ? { disabledReason } : {}),
+    // provider 名上屏规则与 desktop 对齐:providerId 绝不上屏,providerLabel
+    // 缺失或等于 providerId 时该列折叠。
+    ...(providerLabel ? { providerLabel } : {}),
   };
 }
 
 const models: TuiModelOption[] = [
-  modelOption("openai", "gpt-main", "gpt-main"),
+  modelOption("openai", "gpt-main", "gpt-main", undefined, "OpenAI 官方"),
   modelOption("openai", "gpt-lite", "gpt-lite", "no plan"),
   modelOption("anthropic", "claude-sonnet-4", "Sonnet"),
 ];
@@ -103,14 +107,12 @@ test("renders model suggestions with model names first and muted right providers
       "  ",
       "gpt-main",
       "  current",
-      "openai",
+      "OpenAI 官方",
       "> ",
       "gpt-lite",
       "  no plan",
-      "openai",
       "  ",
       "Sonnet",
-      "anthropic",
     ],
   );
   assert.equal(lines[5]?.style.fg, palette.accent);

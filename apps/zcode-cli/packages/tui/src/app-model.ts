@@ -229,6 +229,8 @@ export type SidebarState = {
   mode: string;
   mcpStatus?: McpSidebarState;
   model: string;
+  /** 可上屏的 provider 名(providerDisplayLabel 结果);缺省显示 "-",绝不显示 providerId。 */
+  providerDisplay?: string;
   modifiedFiles: ModifiedFileStat[];
   networkRequests: NetworkRequest[];
   status: string;

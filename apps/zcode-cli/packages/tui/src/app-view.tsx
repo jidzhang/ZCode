@@ -14,6 +14,7 @@ import type { FileMentionState } from "./app-file-mentions.js";
 import { EffortSuggestionPanel } from "./app-effort-suggestion-panel.js";
 import { InputPane, type PromptInputEditor } from "./app-input-pane.js";
 import { InputActiveStatus } from "./app-input-status.js";
+import { modelOptionValue, providerDisplayLabel } from "./app-model-ref.js";
 import { QueuedInputPanel } from "./app-queued-inputs.js";
 import { ModeSuggestionPanel } from "./app-mode-suggestion-panel.js";
 import { ModelSuggestionPanel } from "./app-model-suggestion-panel.js";
@@ -125,6 +126,10 @@ export function AppView(props: {
   const queuedInputs = props.queuedInputs ?? [];
   const composerSelection = props.selection?.placement === "composer" ? props.selection : undefined;
   const actionSelection = props.selection && !composerSelection ? props.selection : undefined;
+  // provider 名与 desktop 对齐:providerId 绝不上屏(见 providerDisplayLabel)。
+  const providerDisplay = providerDisplayLabel(
+    props.modelOptions.find((option) => modelOptionValue(option) === props.model),
+  );
   const sidebar = props.sidebarLayout.visible
     ? h(Sidebar, {
         subagents: props.subagents,
@@ -143,6 +148,7 @@ export function AppView(props: {
         mcpStatus,
         mode: props.mode,
         model: props.model,
+        providerDisplay,
         modifiedFiles: props.modifiedFiles,
         networkRequests: props.networkRequests,
         onToggleSection: props.toggleSidebarSection,
@@ -260,6 +266,10 @@ export function ComposerInputArea(props: {
   submitValue: (value: string) => void;
   thoughtLevel: string;
 }): React.ReactElement {
+  // provider 名与 desktop 对齐:providerId 绝不上屏(见 providerDisplayLabel)。
+  const providerDisplay = providerDisplayLabel(
+    props.modelOptions.find((option) => modelOptionValue(option) === props.model),
+  );
   return h(
     React.Fragment,
     null,
@@ -325,6 +335,7 @@ export function ComposerInputArea(props: {
       model: props.model,
       onInput: props.setDraftValue,
       onSubmit: props.submitValue,
+      providerDisplay,
       resetCursorToEndVersion: props.inputCursorToEndVersion,
       thoughtLevel: props.thoughtLevel,
       value: props.draft,

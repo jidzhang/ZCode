@@ -9,6 +9,7 @@ import { listCustomCommandsForTui, loadInitialTuiSessionMetadata } from "./tui-c
 import { createTuiSubmitPrompt } from "./tui-prompt-handler.js";
 import { loadTuiRuntime } from "./tui-runtime-loader.js";
 import { resolveTuiStartupLocale } from "./tui-startup-locale.js";
+import { prepareWindowsTuiConsole } from "./windows-console-utf8.js";
 import { createWorkspacePathSuggestionProvider } from "./tui-workspace-paths.js";
 import { resolveWorkspaceGitBranch } from "./tui-workspace-git.js";
 import { createCliModeState, currentCliMode } from "./tui-command-state.js";
@@ -31,6 +32,10 @@ export const runTuiCommand = async (
 ): Promise<number> => {
   try {
     const modeState = createCliModeState(mode);
+    // 必须在 opentui 原生渲染器启动前完成控制台 UTF-8/VT 初始化(见
+    // windows-console-utf8.ts 的根因记录),否则中文系统 GBK 代码页会把
+    // 原生层直写的 UTF-8 字节误解码,产生乱码与 ESC 残片。
+    await prepareWindowsTuiConsole();
     const runTui = deps.runTui ?? (await loadTuiRuntime()).runTui;
     const workspaceDirectory = (deps.cwd ?? process.cwd)();
     const env = deps.env ?? process.env;

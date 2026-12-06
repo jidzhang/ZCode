@@ -4,32 +4,21 @@
 // Windows 控制台默认输出代码页为 GBK(936),UTF-8 字节按 GBK 配对误解码:
 // 中文显示为"锛?"类乱码;且 UTF-8 尾字节(如 U+FF1A 的 0x9A)恰好是合法
 // GBK 前导字节,会把紧随其后的 ESC(0x1B)配对吞掉,解码器输出 '?' 后剩余
-// 序列按字面打印。回归证据:ConPTY 探针(.scratch/tui-pty-probe.mjs)在修复前
-// 抓到 356 处 `?[0m` 字面残片,修复后为 0;用户实机截图同症状。
-// 修复:TUI 启动前把输出/输入代码页切到 65001(UTF-8),并给 stdout 开启
-// ENABLE_VIRTUAL_TERMINAL_PROCESSING(普通 conhost 无 WT 时颜色才可用),
-// 进程退出时恢复原代码页。仅 win32 且 stdout 为 TTY 时执行,headless/管道
-// 零开销;koffi 是 CLI 发布依赖,macOS/Linux 分支根本不会触发动态加载。
+// 序列按字面打印。回归证据:ConPTY 探针(.scratch/tui-pty-probe.mjs)修复前
+// 抓到 470 处 `?[0m` 字面残片,修复后为 0;用户实机截图同症状。
+// 修复:TUI 启动前只把输出代码页切到 65001(UTF-8),进程退出时恢复。仅
+// win32 且 stdout 为 TTY 时执行,headless/管道与 macOS/Linux 零开销;koffi
+// 是 CLI 发布依赖。VT 处理与输入代码页由 opentui 自管,不要在这里插手
+// (实测 SetConsoleMode 会让 opentui 启动即挂死,见下方隔离记录)。
 
 const utf8CodePage = 65001;
-const enableVirtualTerminalProcessing = 0x0004;
-const stdOutputHandleId = -11;
 
 export const shouldPrepareWindowsConsole = (platform: string, stdoutIsTty: boolean): boolean =>
   platform === "win32" && stdoutIsTty;
 
-// 保留既有控制台模式标志,仅追加 VT 处理位。
-export const mergeVirtualTerminalMode = (currentMode: number): number =>
-  currentMode | enableVirtualTerminalProcessing;
-
 type Kernel32Bindings = {
   getConsoleOutputCp: () => number;
   setConsoleOutputCp: (codePage: number) => number;
-  getConsoleCp: () => number;
-  setConsoleCp: (codePage: number) => number;
-  getStdHandle: (handleId: number) => unknown;
-  getConsoleMode: (handle: unknown, mode: number[]) => number;
-  setConsoleMode: (handle: unknown, mode: number) => number;
 };
 
 const loadKernel32 = async (): Promise<Kernel32Bindings> => {
@@ -51,11 +40,6 @@ const loadKernel32 = async (): Promise<Kernel32Bindings> => {
   return {
     getConsoleOutputCp: bind("GetConsoleOutputCP", "uint32", []),
     setConsoleOutputCp: bind("SetConsoleOutputCP", "int", ["uint32"]),
-    getConsoleCp: bind("GetConsoleCP", "uint32", []),
-    setConsoleCp: bind("SetConsoleCP", "int", ["uint32"]),
-    getStdHandle: bind("GetStdHandle", "void *", ["uint32"]),
-    getConsoleMode: bind("GetConsoleMode", "int", ["void *", "uint32 *"]),
-    setConsoleMode: bind("SetConsoleMode", "int", ["void *", "uint32"]),
   };
 };
 
@@ -81,25 +65,16 @@ const initializeWindowsConsoleUtf8 = async (): Promise<void> => {
     return;
   }
 
+  // 只切输出代码页,不动输入代码页与控制台模式:ConPTY 隔离矩阵实测(2026-12-06,
+  // .scratch/tui-pty-mode-*.txt),单独开 VT(SetConsoleMode)会让 opentui 启动
+  // 即挂死(渲染 true→false),仅切输出 CP 则渲染正常且 ESC 残片归零。VT 与
+  // 输入由 opentui 自管,这里不插手。
   const outputCp = kernel32.getConsoleOutputCp();
   if (outputCp !== utf8CodePage) {
     kernel32.setConsoleOutputCp(utf8CodePage);
   }
-  const inputCp = kernel32.getConsoleCp();
-  if (inputCp !== utf8CodePage) {
-    kernel32.setConsoleCp(utf8CodePage);
-  }
-
-  const stdoutHandle = kernel32.getStdHandle(stdOutputHandleId);
-  if (stdoutHandle) {
-    const mode = [0];
-    if (kernel32.getConsoleMode(stdoutHandle, mode)) {
-      kernel32.setConsoleMode(stdoutHandle, mergeVirtualTerminalMode(mode[0]));
-    }
-  }
 
   process.once("exit", () => {
     if (outputCp !== utf8CodePage) kernel32.setConsoleOutputCp(outputCp);
-    if (inputCp !== utf8CodePage) kernel32.setConsoleCp(inputCp);
   });
 };

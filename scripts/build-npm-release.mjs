@@ -252,6 +252,9 @@ export const buildMainPackageManifest = ({ version, dependencyVersions }) => ({
   license: "Apache-2.0",
   bin: { zcode: "dist/zcode.cjs" },
   files: ["dist"],
+  // scoped 包默认按私有收费:首次 publish 无 --access public 会 E402
+  // (2026-12-07 v4.0.1 首发实测),publishConfig 在清单级固化公开语义。
+  publishConfig: { access: "public" },
   engines: { node: nodeEngineRange },
   repository: { type: "git", url: repositoryUrl },
   dependencies: {
@@ -270,6 +273,8 @@ export const buildTuiPackageManifest = ({ version, dependencyVersions }) => ({
   // "./package.json" 供 CLI 的 tui-runtime-loader 解析探测回退判定用,
   // 与 workspace 包 @zcode/tui 的 exports 保持一致。
   exports: { ".": { import: "./dist/index.js" }, "./package.json": "./package.json" },
+  // scoped 包公开发布语义,同主包(见 buildMainPackageManifest)。
+  publishConfig: { access: "public" },
   files: ["dist"],
   engines: { node: nodeEngineRange },
   repository: { type: "git", url: repositoryUrl },

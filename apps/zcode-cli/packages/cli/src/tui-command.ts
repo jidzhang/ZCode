@@ -1,4 +1,4 @@
-import type { ToolSearchMode } from "@zcode/contracts";
+import { DEFAULT_UI_SIDEBAR_PREFERENCE, type ToolSearchMode } from "@zcode/contracts";
 import type { RunContext, GlobalOptions } from "@zcode/shared-types";
 import { resolveZCodeRuntimeEnv, type DynamicWorkflowMode } from "@zcode/shared";
 import { createNodeClipboardImageReader } from "./clipboard-image.js";
@@ -88,7 +88,7 @@ export const runTuiCommand = async (
             loginRequired: metadata.loginRequired,
             locale: metadata.locale ?? startupLocale,
             theme: metadata.theme ?? "auto",
-            sidebarPreference: metadata.sidebarPreference ?? "auto",
+            sidebarPreference: metadata.sidebarPreference ?? DEFAULT_UI_SIDEBAR_PREFERENCE,
             modelOptions: metadata.modelOptions,
             effortOptions: metadata.effortOptions,
             slashCommands: listSlashCommandSuggestions(customCommands, { workflowMode }),
@@ -96,10 +96,10 @@ export const runTuiCommand = async (
           };
         },
         // 侧栏偏好持久化所有权留在 CLI:写用户级配置文件(config.ui.sidebar),
-        // TUI 只上报变化,不落任何存储。
-        persistSidebarPreference: async (preference) => {
-          await promptHandler.setSidebarPreference?.(preference);
-        },
+        // TUI 只上报变化,不落任何存储。Promise.resolve 抹平可选调用的 undefined,
+        // rejection 由 TUI 侧 catch。
+        persistSidebarPreference: (preference) =>
+          Promise.resolve(promptHandler.setSidebarPreference?.(preference)),
         locale: startupLocale,
         developerMode,
         version,

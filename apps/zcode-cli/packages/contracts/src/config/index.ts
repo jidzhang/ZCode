@@ -287,6 +287,9 @@ export type UiThemeMode = "dark" | "light";
 export type UiThemePreference = UiThemeMode | "auto";
 export type UiSidebarPreference = "auto" | "hidden";
 
+/** TUI 侧栏偏好的统一缺省值;各层(bootstrap/CLI/TUI)不得散落 "auto" 字面量。 */
+export const DEFAULT_UI_SIDEBAR_PREFERENCE: UiSidebarPreference = "auto";
+
 export const DEFAULT_MODEL_STREAM_IDLE_TIMEOUT_MS = 600_000;
 
 export interface ModelStreamConfig {
@@ -363,6 +366,7 @@ export const DefaultRuntimeConfig: RuntimeConfig = {
   ui: {
     locale: "en-US",
     theme: "auto",
+    sidebar: DEFAULT_UI_SIDEBAR_PREFERENCE,
   },
 };
 

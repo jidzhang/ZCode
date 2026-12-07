@@ -299,6 +299,19 @@ test("narrow overlay toggles never touch the persisted preference", () => {
   assert.equal(closed.narrowOverlayOpen, false);
 });
 
+test("opening the narrow overlay from a hidden preference keeps hidden", () => {
+  // spec Persistence:hidden 状态下窄终端 overlay 打开同样是临时态,不得把偏好
+  // 改写成 auto——否则下次宽终端启动,显式隐藏的 docked 侧栏会复活。
+  const hidden = { ...DEFAULT_SIDEBAR_STATE, preference: "hidden" as const };
+  const opened = toggleSidebarState(hidden, 80);
+  assert.equal(opened.preference, "hidden");
+  assert.equal(opened.narrowOverlayOpen, true);
+
+  const closed = toggleSidebarState(opened, 80);
+  assert.equal(closed.preference, "hidden");
+  assert.equal(closed.narrowOverlayOpen, false);
+});
+
 test("sidebar section toggles preserve the other section", () => {
   // 子代理与 Todos 也成为可折叠区块，默认展开，切换其一不影响其他区块。
   assert.deepEqual(toggleSidebarSectionState(DEFAULT_SIDEBAR_STATE.sections, "modifiedFiles"), {

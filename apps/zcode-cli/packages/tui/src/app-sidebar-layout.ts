@@ -1,7 +1,7 @@
 import { RGBA } from "@mbears/opentui-core";
 import { useTerminalDimensions } from "@mbears/opentui-react";
 import { useCallback, useMemo, useState } from "react";
-import type { UiSidebarPreference } from "@zcode/contracts";
+import { DEFAULT_UI_SIDEBAR_PREFERENCE, type UiSidebarPreference } from "@zcode/contracts";
 
 export const SIDEBAR_WIDTH = 42;
 export const SIDEBAR_HORIZONTAL_PADDING_COLUMNS = 1;
@@ -36,7 +36,7 @@ type SidebarController = {
 
 export const DEFAULT_SIDEBAR_STATE: SidebarControllerState = {
   narrowOverlayOpen: false,
-  preference: "auto",
+  preference: DEFAULT_UI_SIDEBAR_PREFERENCE,
   sections: {
     subagents: true,
     apis: true,
@@ -116,27 +116,20 @@ export function toggleSidebarState(
   terminalWidth: number,
 ): SidebarControllerState {
   const layout = sidebarLayoutForTerminal(terminalWidth, state);
-  if (layout.visible) {
-    // 窄终端 overlay 的开合是临时态(spec Persistence:never persisted),不得
-    // 写偏好;只有宽终端 docked 侧栏的显式隐藏才落为 hidden。否则窄终端用户
-    // 开关一次 overlay,会把 hidden 持久化,下次宽终端启动侧栏也消失。
-    if (!layout.wide) {
-      return {
-        narrowOverlayOpen: false,
-        preference: state.preference,
-        sections: state.sections,
-      };
-    }
-    return {
-      narrowOverlayOpen: false,
-      preference: "hidden",
-      sections: state.sections,
-    };
-  }
-
+  // 不变式(spec Persistence:never persisted)集中在这一个表达式:窄终端 overlay
+  // 的开与合都是临时态,永不改写偏好(否则 hidden 用户借窄屏看一眼,docked 侧栏
+  // 下次宽终端启动就会复活);只有宽终端 docked 侧栏才把用户显式切换落进偏好
+  // (显示=回到默认自适应,隐藏=hidden)。此前按分支重复编码,隐藏分支先落了
+  // 守卫、显示分支漏掉,回归测试锁定两条路径。
+  const preference = layout.wide
+    ? layout.visible
+      ? "hidden" // 宽终端 docked 侧栏当前可见:本次切换是显式隐藏。
+      : DEFAULT_UI_SIDEBAR_PREFERENCE // 当前隐藏:重新显示,回到默认自适应。
+    : state.preference;
+  // narrowOverlayOpen 只在窄终端且侧栏未显示时置 true(开 overlay),其余状态一律收起。
   return {
-    narrowOverlayOpen: !layout.wide,
-    preference: "auto",
+    narrowOverlayOpen: !layout.visible && !layout.wide,
+    preference,
     sections: state.sections,
   };
 }

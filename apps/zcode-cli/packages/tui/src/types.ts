@@ -351,8 +351,6 @@ export type TuiOptions = {
   effortOptions?: readonly TuiEffortOption[];
   modelOptions?: readonly TuiModelOption[];
   listModelOptions?: () => Promise<readonly TuiModelOption[]>;
-  /** 侧栏偏好写通道;持久化所有权留在 CLI(用户级配置文件)。 */
-  setSidebarPreference?: (preference: UiSidebarPreference) => Promise<void>;
   slashCommands?: readonly TuiSlashCommandSuggestion[];
   submitPrompt: TuiSubmitPrompt;
   subscribeSessionEvents?: TuiSubscribeSessionEvents;

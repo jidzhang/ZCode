@@ -25,6 +25,7 @@ import {
   type TurnInputIntentMetadata,
   type UiLocale,
   type UiThemePreference,
+  DEFAULT_UI_SIDEBAR_PREFERENCE,
 } from "@zcode/contracts";
 import {
   createMcpAppProvidedToolEntry,
@@ -345,10 +346,12 @@ export function createSessionFacade(deps: CreateSessionFacadeDeps): SessionFacad
     getModel: () => formatLegacyRuntimeModelValue(readUserModelSelection(deps)),
     getLocale: () => currentLocale,
     getTheme: () => deps.configResult.config.ui.theme as UiThemePreference,
-    getSidebarPreference: () => deps.configResult.config.ui.sidebar ?? "auto",
+    getSidebarPreference: () => deps.configResult.config.ui.sidebar ?? DEFAULT_UI_SIDEBAR_PREFERENCE,
     setSidebarPreference: async (preference) => {
-      // 与 setLocale 同通道:写用户级文件配置(带文件锁/原子写)再更新内存投影,
-      // 下次启动 TUI 从 config.ui.sidebar 恢复侧栏偏好。
+      // 与 setLocale 同通道(getLocaleConfigPath:项目配置声明 ui.locale 时写项目文件,
+      // 否则写用户级文件;带文件锁/原子写),再更新内存投影,下次启动 TUI 从
+      // config.ui.sidebar 恢复侧栏偏好。侧栏是个人展示偏好,若要强制落用户级文件,
+      // 需改为 configResult.sources.user.path 并同步更新 spec。
       const configPath = getLocaleConfigPath(deps.configResult);
       await updateUiSidebarPreferenceInFileConfig(configPath, preference);
       deps.configResult.config.ui.sidebar = preference;

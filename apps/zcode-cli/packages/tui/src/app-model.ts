@@ -229,7 +229,11 @@ export type SidebarState = {
   mode: string;
   mcpStatus?: McpSidebarState;
   model: string;
-  /** 可上屏的 provider 名(providerDisplayLabel 结果);缺省显示 "-",绝不显示 providerId。 */
+  /**
+   * 可上屏的 provider 名(providerDisplayLabel 结果)。缺省时侧栏回退为 model ref
+   * 里的 providerId(providerDisplayLabel 同款回退,与 desktop 菜单一致);仅当
+   * model 是不含 provider 段的裸 id 时,Provider 行才显示 "-"。
+   */
   providerDisplay?: string;
   modifiedFiles: ModifiedFileStat[];
   networkRequests: NetworkRequest[];

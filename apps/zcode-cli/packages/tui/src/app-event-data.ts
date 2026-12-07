@@ -30,6 +30,32 @@ export function contextWindowFromPayload(payload: Record<string, unknown>): numb
   return validTokenCount(numberField(payload, "contextWindow"));
 }
 
+/**
+ * 首轮 ModelComplete 到达前的侧栏分母:从完整模型清单推导当前选型的真实窗口。
+ * 会话启动没有任何事件携带真实窗口(投影停在 reducer 缺省 200000),而
+ * modelOptions[].contextWindow 来自 registry 解析(model.properties),是启动时
+ * 唯一可用的模型真值来源。推导不出(清单缺选型/无窗口)返回 undefined,显示为
+ * 未知,不合成缺省分母。
+ */
+export function contextWindowForModel(
+  model: string | undefined,
+  modelOptions:
+    | readonly {
+        contextWindow?: number;
+        ref: { modelId: string; providerId: string };
+      }[]
+    | undefined,
+): number | undefined {
+  if (!model) return undefined;
+  const option = modelOptions?.find(
+    (candidate) => `${candidate.ref.providerId}/${candidate.ref.modelId}` === model,
+  );
+  const contextWindow = option?.contextWindow;
+  return typeof contextWindow === "number" && Number.isFinite(contextWindow) && contextWindow > 0
+    ? contextWindow
+    : undefined;
+}
+
 export function usageFromPayload(payload: Record<string, unknown>): ModelUsageSummary | undefined {
   const usage = asRecord(payload.usage);
   if (Object.keys(usage).length === 0) return undefined;

@@ -20,6 +20,7 @@ import {
   selectionCopyStatus,
 } from "../src/app-copy.js";
 import {
+  contextWindowForModel,
   mergeProjectionContextUsage,
   modelNetworkRequestTargetFromPayload,
 } from "../src/app-event-data.js";
@@ -813,6 +814,22 @@ function sessionEvent(type: SessionEventType, payload: unknown): SessionEvent {
     type,
   } as SessionEvent;
 }
+
+test("contextWindowForModel derives the real window from the full option list", () => {
+  const options = [
+    { contextWindow: 1000000, ref: { modelId: "glm-5.3", providerId: "bigmodel-api" } },
+    { contextWindow: 800000, ref: { modelId: "deepseek-v4.1-flash", providerId: "new-provider" } },
+    { ref: { modelId: "no-window", providerId: "p" } },
+  ];
+
+  // 当前选型命中 → 真实窗口;未命中/无窗口/非法输入 → undefined 不合成缺省。
+  assert.equal(contextWindowForModel("new-provider/deepseek-v4.1-flash", options), 800000);
+  assert.equal(contextWindowForModel("bigmodel-api/glm-5.3", options), 1000000);
+  assert.equal(contextWindowForModel("p/no-window", options), undefined);
+  assert.equal(contextWindowForModel("missing/model", options), undefined);
+  assert.equal(contextWindowForModel(undefined, options), undefined);
+  assert.equal(contextWindowForModel("new-provider/deepseek-v4.1-flash", undefined), undefined);
+});
 
 test("projection merge keeps the real context window and only takes contextUsed", () => {
   // turn result 的 projection.contextWindow 是 reducer 缺省 200000,不是模型真值;

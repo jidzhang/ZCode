@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { AppView } from "./app-view.js";
 import type { PromptInputEditor } from "./app-input-pane.js";
 import { selectionCopyStatus, type SelectionCopyResult } from "./app-copy.js";
+import { contextWindowForModel } from "./app-event-data.js";
 import { useClipboardImagePaste } from "./app-clipboard-image.js";
 import { useFileMentionController } from "./app-file-mentions.js";
 import { useTuiKeyboardControls } from "./app-keyboard.js";
@@ -85,7 +86,17 @@ export function TuiApp({
   const [statusDetails, setStatusDetails] = useState<string[]>([]);
   const [traceId, setTraceId] = useState<string | undefined>();
   const [activeTurnId, setActiveTurnId] = useState<TurnId | undefined>();
-  const [contextUsage, setContextUsage] = useState<ContextUsage>({});
+  // 启动即从完整模型清单推导真实窗口:会话启动没有事件携带 contextWindow,首轮
+  // ModelComplete 之前侧栏分母只能靠 options.modelOptions(model.properties 真值,
+  // 800K 等用户配置经 registry 解析后在这里),否则首屏显示未知、resume 旧会话
+  // 还会被后续投影缺省污染。
+  const initialContextWindow = contextWindowForModel(
+    initialResult?.model ?? options.initialModel,
+    initialResult?.modelOptions ?? options.modelOptions,
+  );
+  const [contextUsage, setContextUsage] = useState<ContextUsage>(
+    initialContextWindow === undefined ? {} : { contextWindow: initialContextWindow },
+  );
   const [cacheStats, setCacheStats] = useState<CacheStats | undefined>();
   const [usage, setUsage] = useState<ModelUsageSummary | undefined>();
   const [todos, setTodos] = useState<TodoItem[]>([]);

@@ -53,3 +53,26 @@ test("text clipboard writer can use native clipboard without stdout", async () =
 
   assert.equal(copiedInput, "from native");
 });
+
+test("windows clipboard command decodes piped stdin as UTF-8, not the console code page", async () => {
+  // 回归:中文 Windows console 输入代码页默认 GBK,UTF-8 管道字节按 GBK 解码后
+  // 剪贴板得到 "鍦ㄣ€?" 乱码(2026-12-07 实测复现)。修复:读 stdin 前先把
+  // [Console]::InputEncoding 切到 UTF-8,断言锁定该前缀必须存在。
+  let capturedArgs: string[] = [];
+  const writer = createNodeClipboardTextWriter({
+    platform: "win32",
+    runCommand: async (_file, args) => {
+      capturedArgs = args;
+      return { exitCode: 0 };
+    },
+  });
+
+  await writer("在。中文");
+
+  const command = capturedArgs[capturedArgs.indexOf("-Command") + 1];
+  assert.ok(
+    command.includes("[Console]::InputEncoding = [System.Text.Encoding]::UTF8"),
+    `clipboard command must force UTF-8 stdin decoding, got: ${command}`,
+  );
+  assert.ok(command.includes("Set-Clipboard"), "clipboard command must call Set-Clipboard");
+});

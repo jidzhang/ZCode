@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
 import { chmod, mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
+import { createRequire } from "node:module";
 import { homedir, platform, tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -41,29 +42,67 @@ type TuiModuleLoader = (specifier: string) => Promise<unknown>;
 
 const defaultTuiModuleLoader: TuiModuleLoader = (specifier) => import(specifier);
 
-export const isModuleNotFoundError = (error: unknown): boolean =>
-  typeof error === "object" &&
-  error !== null &&
-  (error as NodeJS.ErrnoException).code === "ERR_MODULE_NOT_FOUND";
+// AGENTS.md 错误处理规则:不依赖错误文本做流程判断。Node 对"@zcode/tui 本身
+// 缺失"和"其传递依赖缺失"都抛 ERR_MODULE_NOT_FOUND,且 message 措辞随 Node
+// 版本漂移过("Cannot find module"→"Cannot find package"),拿 message 区分
+// 两类错误是脆弱判断。改用显式解析探测:manifest 可解析 = 包已安装,之后
+// import 的任何失败都是安装损坏,原样上抛;解析失败 = 包不在(npm 渠道全局
+// 树),才回退发行包。两个 TUI 包的 exports 均声明 "./package.json" 供探测。
+type TuiPackageResolver = (specifier: string) => unknown;
 
-// 非 SEA 的 Node 运行时:先解析 workspace 包(现有渠道零变化),仅当抛出
-// ERR_MODULE_NOT_FOUND(npm 全局树里没有 @zcode/tui)才回退发行包;其余错误
-// 原样上抛,不把 TUI 自身的运行时故障吞进回退。loader 可注入供单元测试。
+// createRequire 以本模块为解析起点:tar.gz 渠道从 agent/node_modules、npm 渠道
+// 从全局 node_modules 解析,与动态 import 的查找范围一致。
+const defaultTuiPackageResolver: TuiPackageResolver = (specifier) =>
+  createRequire(import.meta.url)(specifier);
+
+export const isTuiPackageResolvable = (
+  resolvePackage: TuiPackageResolver,
+  name: string,
+): boolean => {
+  try {
+    resolvePackage(`${name}/package.json`);
+    return true;
+  } catch {
+    return false;
+  }
+};
+
+// 包解析成功但缺 runTui 导出(损坏/截断的安装、发错内容)时给出指名包的诊断,
+// 而不是让 tui-command 深处抛无上下文的 "runTui is not a function" TypeError。
+const assertTuiRuntimeModule = (specifier: string, module: unknown): TuiRuntimeModule => {
+  if (typeof (module as TuiRuntimeModule | undefined)?.runTui !== "function") {
+    throw new Error(`TUI runtime package "${specifier}" has no runTui export.`);
+  }
+  return module as TuiRuntimeModule;
+};
+
+// 非 SEA 的 Node 运行时:workspace/tar.gz/桌面渠道里 @zcode/tui 始终安装,保持
+// 首选且任何加载失败原样上抛(现有渠道零变化);仅当包本身不在时才回退发行包,
+// 不把 TUI 自身的运行时故障吞进回退。loader 与 resolver 均可注入供单元测试。
 export const loadNodeTuiRuntime = async (
   loadModule: TuiModuleLoader = defaultTuiModuleLoader,
+  resolvePackage: TuiPackageResolver = defaultTuiPackageResolver,
 ): Promise<TuiRuntimeModule> => {
-  try {
-    return (await loadModule(workspaceTuiPackageName)) as TuiRuntimeModule;
-  } catch (error) {
-    if (!isModuleNotFoundError(error)) throw error;
+  if (isTuiPackageResolvable(resolvePackage, workspaceTuiPackageName)) {
+    return assertTuiRuntimeModule(
+      workspaceTuiPackageName,
+      await loadModule(workspaceTuiPackageName),
+    );
   }
 
+  const workspaceError = new Error(
+    `${workspaceTuiPackageName} is not installed in this distribution.`,
+  );
   try {
-    return (await loadModule(publishedTuiPackageName)) as TuiRuntimeModule;
+    return assertTuiRuntimeModule(
+      publishedTuiPackageName,
+      await loadModule(publishedTuiPackageName),
+    );
   } catch (publishedError) {
-    throw new Error(
+    // 两个运行时都不可用:两个失败都要留在错误里,只留其一会让首个故障不可诊断。
+    throw new AggregateError(
+      [workspaceError, publishedError],
       `Neither ${workspaceTuiPackageName} nor ${publishedTuiPackageName} could be loaded as the TUI runtime.`,
-      { cause: publishedError },
     );
   }
 };

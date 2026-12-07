@@ -1,6 +1,11 @@
 #!/usr/bin/env node
 import { loadEndpointEnv } from "./load-endpoint-env.mjs";
-import { spawnSync } from "node:child_process";
+import {
+  assertFile,
+  readArgValue,
+  readJson,
+  run,
+} from "./release-lib.mjs";
 import { createHash } from "node:crypto";
 import { chmod, cp, mkdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { existsSync } from "node:fs";
@@ -32,23 +37,6 @@ Options:
   --base-url <url>    Default install.sh download base URL.
   --help, -h          Show this help.
 `;
-
-function readArgValue(argv, arg, index) {
-  if (arg.includes("=")) {
-    return {
-      nextIndex: index,
-      value: arg.slice(arg.indexOf("=") + 1),
-    };
-  }
-  const value = argv[index + 1];
-  if (!value || value.startsWith("--")) {
-    throw new Error(`Missing value for ${arg}`);
-  }
-  return {
-    nextIndex: index + 1,
-    value,
-  };
-}
 
 function parseArgs(argv) {
   const options = {
@@ -96,45 +84,10 @@ function parseArgs(argv) {
   return options;
 }
 
-function commandText(command, args) {
-  return [command, ...args].join(" ");
-}
-
-function run(command, args, options = {}) {
-  console.log(`[zcode] ${commandText(command, args)}`);
-  const result = spawnSync(command, args, {
-    cwd: root,
-    stdio: "inherit",
-    // Windows 下 spawnSync 不带 shell 无法解析 pnpm.CMD（CreateProcess 只认可执行映像，
-    // 新版 Node 对 .cmd/.bat 直接 EINVAL）。参数均为无空格的简单 token，shell 合并是安全的。
-    ...(process.platform === "win32" ? { shell: true } : {}),
-    ...options,
-  });
-  if (result.error) {
-    throw new Error(`${commandText(command, args)} failed: ${result.error.message}`, {
-      cause: result.error,
-    });
-  }
-  if (result.status !== 0) {
-    throw new Error(`${commandText(command, args)} failed`);
-  }
-}
-
-async function readJson(file) {
-  return JSON.parse(await readFile(file, "utf8"));
-}
-
 async function sha256File(file) {
   const hash = createHash("sha256");
   hash.update(await readFile(file));
   return hash.digest("hex");
-}
-
-async function assertFile(file, label) {
-  const fileStat = await stat(file).catch(() => null);
-  if (!fileStat?.isFile()) {
-    throw new Error(`Missing ${label}: ${file}`);
-  }
 }
 
 async function assertDirectory(directory, label) {

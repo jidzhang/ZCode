@@ -2,7 +2,6 @@
 // npm 发布渠道打包:产出 @dc99-tech/zcode-cli(主包)与 @dc99-tech/zcode-tui(TUI 运行时闭包)。
 // 与 tar.gz 渠道(scripts/build-zcode.mjs)并行,共用 CLI 的默认发行构建产物。
 // 平台原生件不自建子包:依赖上游 npm optionalDependencies 机制只装本平台二进制。
-import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { chmod, cp, mkdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { createRequire, isBuiltin } from "node:module";
@@ -13,6 +12,12 @@ import {
   executableFileMode,
   readRootPackageVersion,
 } from "../apps/zcode-cli/packages/cli/scripts/build.mjs";
+import {
+  assertFile,
+  readArgValue,
+  readJson,
+  run,
+} from "./release-lib.mjs";
 
 const root = resolve(import.meta.dirname, "..");
 const defaultOutDir = resolve(root, "dist", "zcode", "npm");
@@ -62,17 +67,6 @@ Options:
   --help, -h          Show this help.
 `;
 
-function readArgValue(argv, arg, index) {
-  if (arg.includes("=")) {
-    return { nextIndex: index, value: arg.slice(arg.indexOf("=") + 1) };
-  }
-  const value = argv[index + 1];
-  if (!value || value.startsWith("--")) {
-    throw new Error(`Missing value for ${arg}`);
-  }
-  return { nextIndex: index + 1, value };
-}
-
 function parseArgs(argv) {
   const options = { help: false, outDir: defaultOutDir, skipBuild: false };
   for (let index = 0; index < argv.length; index += 1) {
@@ -95,33 +89,6 @@ function parseArgs(argv) {
     throw new Error(`Unknown option "${arg}". Run with --help for usage.`);
   }
   return options;
-}
-
-function run(command, args) {
-  console.log(`[npm-release] ${[command, ...args].join(" ")}`);
-  const result = spawnSync(command, args, {
-    cwd: root,
-    stdio: "inherit",
-    // Windows 下 spawnSync 不带 shell 无法解析 pnpm.CMD(CreateProcess 只认可执行
-    // 映像,新版 Node 对 .cmd/.bat 直接 EINVAL)。参数无空格,shell 合并安全。
-    ...(process.platform === "win32" ? { shell: true } : {}),
-  });
-  if (result.status !== 0) {
-    throw new Error(`${[command, ...args].join(" ")} failed`);
-  }
-}
-
-async function readJson(file) {
-  return JSON.parse(await readFile(file, "utf8"));
-}
-
-async function assertFile(file, label) {
-  const fileStat = await stat(file).catch(() => null);
-  if (!fileStat?.isFile()) {
-    throw new Error(
-      `Missing ${label}: ${file}\nRun the workspace build first (omit --skip-build).`,
-    );
-  }
 }
 
 // 从 package.json exports 推导 @zcode/* 别名。必须枚举全部子路径:esbuild 按
@@ -335,9 +302,9 @@ const assertProductionProviderConfig = async (providerFile) => {
 const stageMainPackage = async ({ stagingRoot, version, dependencyVersions }) => {
   const cliDist = resolve(root, "apps/zcode-cli/packages/cli/dist");
   const packageRoot = resolve(stagingRoot, "zcode-cli");
-  await assertFile(resolve(cliDist, "zcode.cjs"), "CLI bundle");
-  await assertFile(resolve(cliDist, "provider/zcode-builtin.json"), "Agent provider config");
-  await assertFile(resolve(cliDist, "THIRD-PARTY-NOTICES.md"), "third-party notices");
+  await assertFile(resolve(cliDist, "zcode.cjs"), "CLI bundle", "Run the workspace build first (omit --skip-build).");
+  await assertFile(resolve(cliDist, "provider/zcode-builtin.json"), "Agent provider config", "Run the workspace build first (omit --skip-build).");
+  await assertFile(resolve(cliDist, "THIRD-PARTY-NOTICES.md"), "third-party notices", "Run the workspace build first (omit --skip-build).");
   await assertProductionProviderConfig(resolve(cliDist, "provider/zcode-builtin.json"));
 
   await rm(packageRoot, { force: true, recursive: true });
@@ -379,7 +346,7 @@ async function main() {
     return;
   }
   if (!options.skipBuild) {
-    run("pnpm", ["--filter", "@zcode/cli...", "build"]);
+    run("pnpm", ["--filter", "@zcode/cli...", "build"], { logPrefix: "[npm-release]" });
   }
 
   // 版本轴与桌面/发布 tag 同线(根 package.json),保证 npm 包、tag、桌面安装器

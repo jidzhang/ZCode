@@ -259,7 +259,7 @@ export async function updateUiLocaleInFileConfig(
   const resolvedPath = resolvePath(filePath);
   return withFileLock(resolvedPath, async () => {
     const parsed = await readJsonConfigFileOrEmpty(resolvedPath);
-    const next = patchUiLocale(parsed, locale);
+    const next = patchUiField(parsed, "locale", locale);
 
     await atomicWriteJson(resolvedPath, next);
     return {
@@ -280,15 +280,9 @@ export async function updateUiSidebarPreferenceInFileConfig(
   const resolvedPath = resolvePath(filePath);
   return withFileLock(resolvedPath, async () => {
     const parsed = await readJsonConfigFileOrEmpty(resolvedPath);
-    const currentUi = isRecord(parsed.ui) ? parsed.ui : {};
+    const next = patchUiField(parsed, "sidebar", preference);
 
-    await atomicWriteJson(resolvedPath, {
-      ...parsed,
-      ui: {
-        ...currentUi,
-        sidebar: preference,
-      },
-    });
+    await atomicWriteJson(resolvedPath, next);
     return {
       preference,
       path: resolvedPath,
@@ -593,14 +587,19 @@ async function readJsonConfigFileOrEmpty(filePath: string): Promise<Record<strin
   }
 }
 
-function patchUiLocale(parsed: Record<string, unknown>, locale: UiLocale): Record<string, unknown> {
+/** ui 层单字段补丁的唯一定义:保留 ui 其余键(locale/sidebar 互不抹除)。 */
+function patchUiField(
+  parsed: Record<string, unknown>,
+  field: "locale" | "sidebar",
+  value: unknown,
+): Record<string, unknown> {
   const currentUi = isRecord(parsed.ui) ? parsed.ui : {};
 
   return {
     ...parsed,
     ui: {
       ...currentUi,
-      locale,
+      [field]: value,
     },
   };
 }

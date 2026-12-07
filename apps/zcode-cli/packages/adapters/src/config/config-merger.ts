@@ -42,14 +42,14 @@ export function mergeConfigs(...configs: PrioritizedConfig[]): RuntimeConfigPatc
             return { ...inputConfig, plugins: projectPlugins };
           })()
         : inputConfig;
-    const previousHooks = result.hooks;
-    const previousPlugins = result.plugins;
-    // 修复原因：下面的展开发生在 Object.assign 之后，那时 result.skillOverrides 已是本层的值，
-    // 用户和项目各停用一个 skill 时只剩项目的那个。开关按路径合并，先留下低优先级层的值。
-    // 其余嵌套字段（permission、network、storage 等）同样被整体替换，改动会改变权限与存储的
-    // 生效规则，另行决定：docs/issues/config-merge-legacy/01-nested-fields-replaced-by-higher-layer.md。
-    const previousSkillOverrides = result.skillOverrides;
-    const previousCommandOverrides = result.commandOverrides;
+    // 修复原因:Object.assign 会用本层对象整体覆盖 result 的嵌套字段,之后的
+    // spread 只是自我合并。需要按字段合并的键(hooks/plugins/skillOverrides/
+    // commandOverrides/ui)必须从 assign 之前的低优先级值出发——统一留一份
+    // previous 快照,新增按键合并的嵌套字段从这里取,不要再各留一份 previousX。
+    // 其余嵌套字段(permission、network、storage 等)仍被整体替换,改动会改变
+    // 权限与存储的生效规则,另行决定:
+    // docs/issues/config-merge-legacy/01-nested-fields-replaced-by-higher-layer.md。
+    const previous = { ...result };
     Object.assign(result, config);
 
     // Deep merge nested objects
@@ -89,18 +89,18 @@ export function mergeConfigs(...configs: PrioritizedConfig[]): RuntimeConfigPatc
       result.plugins = {
         // Object.assign 已先把 result.plugins 指向当前高优先级层。若这里只展开
         // result.plugins，Workspace 仅写 options 时会把 User 层 dirs 整体丢掉，导致下一次
-        // configure 连插件本身都无法发现。必须显式从 previousPlugins 开始构造。
-        ...previousPlugins,
+        // configure 连插件本身都无法发现。必须显式从 assign 前的值(previous.plugins)构造。
+        ...previous.plugins,
         ...config.plugins,
         ...(config.plugins.dirs
           ? {
-              dirs: [...new Set([...(previousPlugins?.dirs ?? []), ...config.plugins.dirs])],
+              dirs: [...new Set([...(previous.plugins?.dirs ?? []), ...config.plugins.dirs])],
             }
           : {}),
         ...(config.plugins.enabledPlugins
           ? {
               enabledPlugins: {
-                ...previousPlugins?.enabledPlugins,
+                ...previous.plugins?.enabledPlugins,
                 ...config.plugins.enabledPlugins,
               },
             }
@@ -108,14 +108,14 @@ export function mergeConfigs(...configs: PrioritizedConfig[]): RuntimeConfigPatc
         ...(config.plugins.extraKnownMarketplaces
           ? {
               extraKnownMarketplaces: {
-                ...previousPlugins?.extraKnownMarketplaces,
+                ...previous.plugins?.extraKnownMarketplaces,
                 ...config.plugins.extraKnownMarketplaces,
               },
             }
           : {}),
         ...(config.plugins.options
           ? {
-              options: mergePluginOptions(previousPlugins?.options, config.plugins.options),
+              options: mergePluginOptions(previous.plugins?.options, config.plugins.options),
             }
           : {}),
       };
@@ -128,13 +128,13 @@ export function mergeConfigs(...configs: PrioritizedConfig[]): RuntimeConfigPatc
     }
     if (config.skillOverrides) {
       result.skillOverrides = {
-        ...previousSkillOverrides,
+        ...previous.skillOverrides,
         ...config.skillOverrides,
       };
     }
     if (config.commandOverrides) {
       result.commandOverrides = {
-        ...previousCommandOverrides,
+        ...previous.commandOverrides,
         ...config.commandOverrides,
       };
     }
@@ -151,10 +151,10 @@ export function mergeConfigs(...configs: PrioritizedConfig[]): RuntimeConfigPatc
       };
     }
     if (config.hooks) {
-      result.hooks = mergeHooksConfig(previousHooks, config.hooks);
+      result.hooks = mergeHooksConfig(previous.hooks, config.hooks);
     }
     if (config.ui) {
-      result.ui = { ...result.ui, ...config.ui };
+      result.ui = { ...previous.ui, ...config.ui };
     }
   }
 

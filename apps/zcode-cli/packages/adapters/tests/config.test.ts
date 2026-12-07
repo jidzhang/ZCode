@@ -1304,6 +1304,39 @@ describe("config adapters", () => {
     }
   });
 
+  it("merges CLI ui overrides per field instead of replacing the user ui layer", async () => {
+    // 回归:mergeConfigs 的 Object.assign 会用高层 ui 对象整体覆盖 result.ui,
+    // CLI 的 uiLocale 覆盖只带 {locale},会把用户层 theme/sidebar 一起抹掉。
+    const root = await mkdtemp(join(tmpdir(), "zcode-config-"));
+    const userPath = join(root, ".zcode", "cli", "config.json");
+
+    try {
+      vi.stubEnv("HOME", root);
+      vi.stubEnv("USERPROFILE", root);
+      await mkdir(join(userPath, ".."), { recursive: true });
+      await writeFile(
+        userPath,
+        JSON.stringify({ ui: { theme: "dark", sidebar: "hidden", locale: "en-US" } }),
+      );
+
+      const result = createConfig({
+        env: {},
+        userConfigPath: userPath,
+        workingDirectory: root,
+        cliOverrides: { ui: { locale: "zh-CN" } },
+      });
+
+      expect(result.config.ui).toMatchObject({
+        theme: "dark",
+        sidebar: "hidden",
+        locale: "zh-CN",
+      });
+    } finally {
+      vi.unstubAllEnvs();
+      await rm(root, { force: true, recursive: true });
+    }
+  });
+
   it("rejects unsupported UI locale values from file config", async () => {
     const dir = await mkdtemp(join(tmpdir(), "zcode-config-"));
     const path = join(dir, "config.json");

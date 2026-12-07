@@ -2630,3 +2630,8 @@ exceptions:
     paths:
       - apps/zcode-cli/packages/cli/src/browser-state-option.ts
     reason: --browser-state 与 --no-browser-state 的参数校验与来源解析（docs/browser-use/2026-11-17-cli-browser-state-spec.md §4），只被已有 unmanaged 的 CLI 入口 run.ts 调用。不新增模块边界或状态 owner；接管整个 zcode-cli 不在本次范围内。
+  - id: cli-windows-console-utf8-new-file
+    rule: unmanaged-new-file
+    paths:
+      - apps/zcode-cli/packages/cli/src/windows-console-utf8.ts
+    reason: Windows TUI 输出代码页切换（apps/zcode-cli/packages/cli/src/windows-console-utf8.ts 头注的 ConPTY 探针回归记录），启动前切 65001、退出恢复，只被同包 tui-command.ts 调用。不新增模块边界或状态 owner；接管整个 zcode-cli 不在本次范围内。

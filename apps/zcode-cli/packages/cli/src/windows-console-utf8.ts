@@ -33,14 +33,16 @@ const loadKernel32 = async (): Promise<Kernel32Bindings> => {
   const library = koffi.load("kernel32.dll");
   // koffi 2.15.6 的 func(name, ret) 两参形式会被重载解析当成原型串,"Unknown or
   // invalid type name"——参数类型数组(含无参函数的空数组)必须显式传。
-  const bindRaw =
+  // 绑定在加载时各做一次;调用点只有启动 get/set 与退出恢复,反复重绑没有意义。
+  const bind =
     (name: string, returnType: string, parameterTypes: string[]) =>
     (...args: unknown[]): unknown =>
       (library.func(name, returnType, parameterTypes) as (...args: unknown[]) => unknown)(...args);
+  const getConsoleOutputCp = bind("GetConsoleOutputCP", "uint32", []);
+  const setConsoleOutputCp = bind("SetConsoleOutputCP", "int", ["uint32"]);
   return {
-    getConsoleOutputCp: (): number => bindRaw("GetConsoleOutputCP", "uint32", [])() as number,
-    setConsoleOutputCp: (codePage: number): number =>
-      bindRaw("SetConsoleOutputCP", "int", ["uint32"])(codePage) as number,
+    getConsoleOutputCp: (): number => getConsoleOutputCp() as number,
+    setConsoleOutputCp: (codePage: number): number => setConsoleOutputCp(codePage) as number,
   };
 };
 
@@ -49,33 +51,35 @@ let preparePromise: Promise<void> | undefined;
 export const prepareWindowsTuiConsole = async (): Promise<void> => {
   if (!shouldPrepareWindowsConsole(process.platform, Boolean(process.stdout.isTTY))) return;
   // TUI 生命周期内只初始化一次(resume/会话重建等重复进入)。
+  // initializeWindowsConsoleUtf8 自身永不 reject:任何一步失败(koffi 不可用、
+  // FFI 调用抛错)都吞错留痕后正常返回。这是结构性保证—— rejection 一旦被
+  // preparePromise 缓存,本次和同进程后续所有 TUI 入口(resume/重建)都会
+  // await 失败,违反"不阻断 TUI 启动"约定,所以边界收在初始化函数内部,
+  // 不靠逐调用点补 catch 维持。
   preparePromise ??= initializeWindowsConsoleUtf8();
   await preparePromise;
 };
 
 const initializeWindowsConsoleUtf8 = async (): Promise<void> => {
-  let kernel32: Kernel32Bindings;
-  try {
-    kernel32 = await loadKernel32();
-  } catch (error) {
-    // koffi 不可用时仍尝试运行 TUI:在已 chcp 65001 的终端里渲染本来就正确。
-    // 不静默吞掉:stderr 在 TUI 启动前写入(main.ts 的拦截此刻只是缓冲,退出时
-    // 冲刷),极端环境下至少留痕;不阻断 TUI 启动。
-    const message = error instanceof Error ? error.message : String(error);
-    process.stderr.write(`[zcode] Windows console UTF-8 init skipped: ${message}\n`);
-    return;
-  }
-
   // 只切输出代码页,不动输入代码页与控制台模式:ConPTY 隔离矩阵实测(2026-12-06,
   // .scratch/tui-pty-mode-*.txt),单独开 VT(SetConsoleMode)会让 opentui 启动
   // 即挂死(渲染 true→false),仅切输出 CP 则渲染正常且 ESC 残片归零。VT 与
   // 输入由 opentui 自管,这里不插手。
-  const outputCp = kernel32.getConsoleOutputCp();
-  if (outputCp !== utf8CodePage) {
-    kernel32.setConsoleOutputCp(utf8CodePage);
-  }
+  try {
+    const kernel32 = await loadKernel32();
+    const outputCp = kernel32.getConsoleOutputCp();
+    if (outputCp !== utf8CodePage) {
+      kernel32.setConsoleOutputCp(utf8CodePage);
+    }
 
-  process.once("exit", () => {
-    if (outputCp !== utf8CodePage) kernel32.setConsoleOutputCp(outputCp);
-  });
+    process.once("exit", () => {
+      if (outputCp !== utf8CodePage) kernel32.setConsoleOutputCp(outputCp);
+    });
+  } catch (error) {
+    // koffi 不可用/FFI 调用失败时仍尝试运行 TUI:在已 chcp 65001 的终端里渲染
+    // 本来就正确。不静默吞掉:stderr 在 TUI 启动前写入(main.ts 的拦截此刻只是
+    // 缓冲,退出时冲刷),极端环境下至少留痕;不阻断 TUI 启动。
+    const message = error instanceof Error ? error.message : String(error);
+    process.stderr.write(`[zcode] Windows console UTF-8 init unavailable: ${message}\n`);
+  }
 };

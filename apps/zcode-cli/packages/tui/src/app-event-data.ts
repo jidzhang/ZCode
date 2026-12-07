@@ -8,14 +8,21 @@ type ModelNetworkRequestTarget = {
   url: string;
 };
 
-export function validContextUsage(projection: ContextUsage): ContextUsage {
+/**
+ * turn result 投影只采信 contextUsed:projection.contextWindow 是旧 reducer 的
+ * 硬编码缺省 200000(会话启动没有事件携带真实窗口),不是模型真值。真实窗口由
+ * SessionCreated/ModelComplete payload 携带;照抄投影值会在每轮结果落地时把
+ * ModelComplete 刚写入的正确分母覆写回 200000——2026-12-07 实测:compact 按
+ * 用户配置的 800000 触发,侧栏却恒显 x/200000。
+ */
+export function mergeProjectionContextUsage(
+  current: ContextUsage,
+  projection: ContextUsage,
+): ContextUsage {
+  const contextUsed = validTokenCount(projection.contextUsed);
   return {
-    ...(validTokenCount(projection.contextUsed) !== undefined
-      ? { contextUsed: projection.contextUsed }
-      : {}),
-    ...(validTokenCount(projection.contextWindow) !== undefined
-      ? { contextWindow: projection.contextWindow }
-      : {}),
+    ...current,
+    ...(contextUsed !== undefined ? { contextUsed } : {}),
   };
 }
 

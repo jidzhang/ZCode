@@ -15,7 +15,10 @@ import {
 import { SIDEBAR_CONTENT_WIDTH, Sidebar } from "../src/app-sidebar.js";
 import { moveInputCursorToEnd } from "../src/app-input-pane.js";
 import { createSelectionCopyHandler, hasCopyableSelectionText } from "../src/app-copy.js";
-import { modelNetworkRequestTargetFromPayload } from "../src/app-event-data.js";
+import {
+  mergeProjectionContextUsage,
+  modelNetworkRequestTargetFromPayload,
+} from "../src/app-event-data.js";
 import { appendAgentResult } from "../src/app-submit.js";
 import type { Message, SidebarState, ToolTranscriptPart } from "../src/app-model.js";
 import {
@@ -806,3 +809,20 @@ function sessionEvent(type: SessionEventType, payload: unknown): SessionEvent {
     type,
   } as SessionEvent;
 }
+
+test("projection merge keeps the real context window and only takes contextUsed", () => {
+  // turn result 的 projection.contextWindow 是 reducer 缺省 200000,不是模型真值;
+  // 合并必须只取 contextUsed,否则每轮结果都会把 ModelComplete 写入的 800000
+  // 分母覆写回 200000。
+  const merged = mergeProjectionContextUsage(
+    { contextUsed: 1000, contextWindow: 800000 },
+    { contextUsed: 49697, contextWindow: 200000 },
+  );
+  assert.deepEqual(merged, { contextUsed: 49697, contextWindow: 800000 });
+
+  // 投影缺字段时保持现值。
+  assert.deepEqual(
+    mergeProjectionContextUsage({ contextUsed: 1000, contextWindow: 800000 }, {}),
+    { contextUsed: 1000, contextWindow: 800000 },
+  );
+});

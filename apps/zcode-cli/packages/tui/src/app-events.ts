@@ -310,8 +310,16 @@ function applyModelCompleteEvent(
   if (nextUsage) {
     setUsage(nextUsage);
     if (nextUsage.inputTokens > 0) {
+      // 分母必须取 ModelComplete payload 里的 contextWindow(运行时从 Active Model
+      // 的 properties 填入,turn-model-step.ts executionContextWindow)。turn result
+      // 的 projection.contextWindow 是旧 reducer 的硬编码缺省 200000,会话启动没有
+      // 任何事件携带真实窗口,照抄它会让用户配置的 contextWindow(providerModelRules
+      // 如 800000)在侧栏永远不生效——2026-12-07 实测:compact 日志按 800000 触发,
+      // 侧栏却显示 x/200000。payload 字段缺失时保持现值,不合成缺省分母。
+      const contextWindow = contextWindowFromPayload(payload);
       setContextUsage((current) => ({
         ...current,
+        ...(contextWindow !== undefined ? { contextWindow } : {}),
         contextUsed: nextUsage.inputTokens,
       }));
     }

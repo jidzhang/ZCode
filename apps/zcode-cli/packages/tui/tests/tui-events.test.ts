@@ -8,7 +8,7 @@ import {
   submitDuringActiveTurn,
   submitIdleTurn,
 } from "../src/app-submit.js";
-import type { Message, ModifiedFileStat, QueuedInput } from "../src/app-model.js";
+import type { ContextUsage, Message, ModifiedFileStat, QueuedInput } from "../src/app-model.js";
 import type { TuiOptions, TuiSubmitPromptResult } from "../src/types.js";
 
 test("does not render streamed tool input JSON as assistant text", () => {
@@ -467,6 +467,41 @@ test("updates the model projection from model selected events", () => {
   assert.equal(state.model, "gateway/openai/gpt-5.5");
 });
 
+test("model complete payload supplies the real context window denominator", () => {
+  // 回归:用户配置的 contextWindow(providerModelRules 800000)由运行时解析进
+  // Active Model 属性并放进 ModelComplete payload,但 handler 过去只更新
+  // contextUsed、丢弃 payload.contextWindow——侧栏分母停留在 turn result 投影
+  // 的 reducer 缺省 200000,恒显 x/200000(2026-12-07 实测)。
+  const state = createSessionEventState(undefined, { contextUsed: 1000, contextWindow: 200000 });
+
+  state.apply(
+    sessionEvent(SessionEventType.ModelComplete, {
+      contextWindow: 800000,
+      querySource: "main_turn",
+      stopReason: "stop",
+      usage: { inputTokens: 49697, outputTokens: 171, totalTokens: 49868 },
+    }),
+  );
+
+  assert.equal(state.contextUsage.contextUsed, 49697);
+  assert.equal(state.contextUsage.contextWindow, 800000);
+});
+
+test("model complete without contextWindow keeps the previous denominator", () => {
+  // payload 字段缺失(非主轮次/旧运行时)时保持现值,不合成缺省分母。
+  const state = createSessionEventState(undefined, { contextUsed: 1000, contextWindow: 800000 });
+
+  state.apply(
+    sessionEvent(SessionEventType.ModelComplete, {
+      querySource: "subagent",
+      stopReason: "stop",
+      usage: { inputTokens: 300, outputTokens: 20, totalTokens: 320 },
+    }),
+  );
+
+  assert.equal(state.contextUsage.contextWindow, 800000);
+});
+
 test("aggregates current-session modified files from file diff displays", () => {
   const state = createSessionEventState("/workspace/project");
   const display = {
@@ -512,8 +547,12 @@ test("aggregates current-session modified files from file diff displays", () => 
   ]);
 });
 
-function createSessionEventState(workspaceDirectory?: string): {
+function createSessionEventState(
+  workspaceDirectory?: string,
+  initialContextUsage: ContextUsage = {},
+): {
   apply: (event: SessionEvent) => void;
+  contextUsage: ContextUsage;
   lastError: string | undefined;
   liveModelText: string;
   model: string | undefined;
@@ -525,6 +564,7 @@ function createSessionEventState(workspaceDirectory?: string): {
   status: string;
 } {
   const state: {
+    contextUsage: ContextUsage;
     lastError: string | undefined;
     liveModelText: string;
     messages: Message[];
@@ -533,6 +573,7 @@ function createSessionEventState(workspaceDirectory?: string): {
     queuedInputs: QueuedInput[];
     status: string;
   } = {
+    contextUsage: initialContextUsage,
     lastError: undefined,
     liveModelText: "",
     messages: [],
@@ -550,7 +591,10 @@ function createSessionEventState(workspaceDirectory?: string): {
         assistantMessageIdsByToolCallId,
         setActiveTurnId: () => {},
         setCacheStats: () => {},
-        setContextUsage: () => {},
+        setContextUsage: (updater) => {
+          state.contextUsage =
+            typeof updater === "function" ? updater(state.contextUsage) : updater;
+        },
         setLastError: (message) => {
           state.lastError = message;
         },
@@ -588,6 +632,9 @@ function createSessionEventState(workspaceDirectory?: string): {
     },
     get liveModelText() {
       return state.liveModelText;
+    },
+    get contextUsage() {
+      return state.contextUsage;
     },
     get model() {
       return state.model;

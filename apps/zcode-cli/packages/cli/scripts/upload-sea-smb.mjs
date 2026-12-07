@@ -13,7 +13,11 @@ export const DEFAULT_MOUNT_ROOT = "/Volumes/shared";
 export const DEFAULT_DESTINATION_ROOT = resolve(DEFAULT_MOUNT_ROOT, "zcode", "deps");
 export const RELEASE_DIRECTORY_PREFIX = "zcode-cli-";
 
-const root = resolve(import.meta.dirname, "../../..");
+// 版本轴统一(specs/zcode-unified-distribution.md):SEA 二进制内嵌的 --version
+// 取仓库根 package.json,apps/zcode-cli 的独立版本线已不再驱动运行时显示。
+// SMB 发布目录名必须与二进制版本同源,否则 4.0.0 的二进制会落进按旧版本线
+// 命名的 zcode-cli-0.18.0 目录,产物与版本对不上。
+const repoRoot = resolve(import.meta.dirname, "../../../..");
 const cliRoot = resolve(import.meta.dirname, "..");
 const defaultDist = resolve(cliRoot, "dist");
 const usage = `Usage:
@@ -125,7 +129,7 @@ const maybeStat = async (path) => {
   }
 };
 
-export const readRootPackageVersion = async ({ rootDirectory = root } = {}) => {
+export const readRootPackageVersion = async ({ rootDirectory = repoRoot } = {}) => {
   const packagePath = resolve(rootDirectory, "package.json");
   const parsed = JSON.parse(await readFile(packagePath, "utf8"));
   if (typeof parsed.version !== "string" || parsed.version.trim() === "") {
@@ -248,7 +252,7 @@ export const uploadSeaBinaries = async ({
   distDir,
   force,
   onProgress = () => {},
-  rootDirectory = root,
+  rootDirectory = repoRoot,
   smbUrl,
   version,
 }) => {

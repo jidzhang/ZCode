@@ -145,7 +145,11 @@ test("TUI package manifest declares exactly the external runtime set", () => {
   const manifest = buildTuiPackageManifest({ version: "0.19.0", dependencyVersions: versions });
   assert.equal(manifest.name, "@dc99-tech/zcode-tui");
   assert.equal(manifest.type, "module");
-  assert.deepEqual(manifest.exports, { ".": { import: "./dist/index.js" } });
+  // "./package.json" 供 CLI loader 解析探测回退判定,与 workspace 包 exports 一致。
+  assert.deepEqual(manifest.exports, {
+    ".": { import: "./dist/index.js" },
+    "./package.json": "./package.json",
+  });
   assert.deepEqual(Object.keys(manifest.dependencies).sort(), [...tuiExternalDependencies]);
   assert.ok(!("private" in manifest), "published manifest must not be private");
 });

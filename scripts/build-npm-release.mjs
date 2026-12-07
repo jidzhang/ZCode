@@ -5,11 +5,14 @@
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { chmod, cp, mkdir, readFile, rm, stat, writeFile } from "node:fs/promises";
-import { builtinModules, createRequire } from "node:module";
+import { createRequire, isBuiltin } from "node:module";
 import { dirname, resolve, sep } from "node:path";
 import { pathToFileURL } from "node:url";
 import { build } from "esbuild";
-import { readRootPackageVersion } from "../apps/zcode-cli/packages/cli/scripts/build.mjs";
+import {
+  executableFileMode,
+  readRootPackageVersion,
+} from "../apps/zcode-cli/packages/cli/scripts/build.mjs";
 
 const root = resolve(import.meta.dirname, "..");
 const defaultOutDir = resolve(root, "dist", "zcode", "npm");
@@ -115,7 +118,9 @@ async function readJson(file) {
 async function assertFile(file, label) {
   const fileStat = await stat(file).catch(() => null);
   if (!fileStat?.isFile()) {
-    throw new Error(`Missing ${label}: ${file}\nRun the workspace build first (omit --skip-build).`);
+    throw new Error(
+      `Missing ${label}: ${file}\nRun the workspace build first (omit --skip-build).`,
+    );
   }
 }
 
@@ -131,11 +136,13 @@ export const deriveWorkspaceAliases = async ({
     const manifest = await readJson(resolve(workspaceRoot, directory, "package.json"));
     const entries = Object.entries(manifest.exports ?? { ".": manifest.main });
     for (const [subpath, target] of entries) {
-      const resolved =
-        typeof target === "string" ? target : (target?.import ?? target?.default);
+      const resolved = typeof target === "string" ? target : (target?.import ?? target?.default);
       if (typeof resolved !== "string") continue;
-      aliases[subpath === "." ? specifier : `${specifier}${subpath.slice(1)}`] =
-        resolve(workspaceRoot, directory, resolved);
+      aliases[subpath === "." ? specifier : `${specifier}${subpath.slice(1)}`] = resolve(
+        workspaceRoot,
+        directory,
+        resolved,
+      );
     }
   }
   return Object.fromEntries(
@@ -196,7 +203,9 @@ export const assertKoffiAlignment = ({
   }
   const normalize = (value) => value.replace(/^[^0-9]*/, "");
   if (normalize(pinned) !== normalize(koffiVersion)) {
-    throw new Error(`koffi version mismatch: published ${koffiVersion}, ${opentuiSpecifier} pins ${pinned}.`);
+    throw new Error(
+      `koffi version mismatch: published ${koffiVersion}, ${opentuiSpecifier} pins ${pinned}.`,
+    );
   }
 };
 
@@ -207,9 +216,8 @@ export const assertTuiBundleExternals = (metafile, { allowed = tuiExternalDepend
     output.imports.filter((candidate) => candidate.external).map((candidate) => candidate.path),
   );
   for (const specifier of externalImports) {
-    // Node 内建模块(裸名与 node: 前缀两种写法)不进 dependencies,保持 external。
-    const isNodeBuiltin = specifier.startsWith("node:") || builtinModules.includes(specifier);
-    if (isNodeBuiltin) continue;
+    // Node 内建模块(裸名与 node: 前缀)不进 dependencies,保持 external。
+    if (isBuiltin(specifier)) continue;
     if (!allowed.includes(specifier)) {
       throw new Error(`TUI bundle keeps unexpected external import: ${specifier}`);
     }
@@ -219,13 +227,17 @@ export const assertTuiBundleExternals = (metafile, { allowed = tuiExternalDepend
   // 多声明只是多装一个包,不会出错。
 };
 
-export const assertTuiBundleInputs = (metafile, { workspaceRoot = root, packages = tuiClosurePackages } = {}) => {
+export const assertTuiBundleInputs = (
+  metafile,
+  { workspaceRoot = root, packages = tuiClosurePackages } = {},
+) => {
   const allowedDirectories = packages.map(({ directory }) => resolve(workspaceRoot, directory));
   for (const input of Object.keys(metafile.inputs)) {
     const absoluteInput = resolve(workspaceRoot, input);
     if (
       !allowedDirectories.some(
-        (directory) => absoluteInput.startsWith(`${directory}${sep}`) || absoluteInput === directory,
+        (directory) =>
+          absoluteInput.startsWith(`${directory}${sep}`) || absoluteInput === directory,
       )
     ) {
       throw new Error(`TUI bundle pulled in a file outside the closure: ${input}`);
@@ -255,7 +267,9 @@ export const buildTuiPackageManifest = ({ version, dependencyVersions }) => ({
   license: "Apache-2.0",
   type: "module",
   main: "./dist/index.js",
-  exports: { ".": { import: "./dist/index.js" } },
+  // "./package.json" 供 CLI 的 tui-runtime-loader 解析探测回退判定用,
+  // 与 workspace 包 @zcode/tui 的 exports 保持一致。
+  exports: { ".": { import: "./dist/index.js" }, "./package.json": "./package.json" },
   files: ["dist"],
   engines: { node: nodeEngineRange },
   repository: { type: "git", url: repositoryUrl },
@@ -267,7 +281,9 @@ export const buildTuiPackageManifest = ({ version, dependencyVersions }) => ({
 export const buildTuiClosureBundle = async ({ workspaceRoot = root, outfile }) => {
   const entryFile = resolve(workspaceRoot, tuiEntryBundle);
   if (!existsSync(entryFile)) {
-    throw new Error(`Missing TUI entry bundle: ${entryFile}\nRun the workspace build first (omit --skip-build).`);
+    throw new Error(
+      `Missing TUI entry bundle: ${entryFile}\nRun the workspace build first (omit --skip-build).`,
+    );
   }
   const result = await build({
     absWorkingDir: workspaceRoot,
@@ -321,8 +337,15 @@ const stageMainPackage = async ({ stagingRoot, version, dependencyVersions }) =>
 
   await rm(packageRoot, { force: true, recursive: true });
   await mkdir(packageRoot, { recursive: true });
-  await cp(cliDist, resolve(packageRoot, "dist"), { recursive: true });
-  await chmod(resolve(packageRoot, "dist", "zcode.cjs"), 0o755);
+  // 按发行白名单拷贝(与上方三个 assertFile 一致),不做整目录 cp:--skip-build
+  // 复用旧 dist 时,coverage 构建残留的 .map 等调试产物会被整目录拷贝带进发布包,
+  // 白名单让非发行产物根本进不来,也不需要事后逐类清理。
+  const stagedDist = resolve(packageRoot, "dist");
+  await mkdir(stagedDist, { recursive: true });
+  await cp(resolve(cliDist, "zcode.cjs"), resolve(stagedDist, "zcode.cjs"));
+  await cp(resolve(cliDist, "provider"), resolve(stagedDist, "provider"), { recursive: true });
+  await cp(resolve(cliDist, "THIRD-PARTY-NOTICES.md"), resolve(stagedDist, "THIRD-PARTY-NOTICES.md"));
+  await chmod(resolve(stagedDist, "zcode.cjs"), executableFileMode);
   await writeFile(
     resolve(packageRoot, "package.json"),
     `${JSON.stringify(buildMainPackageManifest({ version, dependencyVersions }), null, 2)}\n`,
@@ -384,8 +407,12 @@ async function main() {
   const bundleSize = (await stat(resolve(tuiPackageRoot, "dist", "index.js"))).size;
   console.log(`[npm-release] version: ${version}`);
   console.log(`[npm-release] main package: ${mainPackageRoot}`);
-  console.log(`[npm-release] tui package: ${tuiPackageRoot} (bundle ${(bundleSize / 1048576).toFixed(1)} MiB)`);
-  console.log("[npm-release] publish with: cd <package> && npm publish --registry https://registry.npmjs.org");
+  console.log(
+    `[npm-release] tui package: ${tuiPackageRoot} (bundle ${(bundleSize / 1048576).toFixed(1)} MiB)`,
+  );
+  console.log(
+    "[npm-release] publish with: cd <package> && npm publish --registry https://registry.npmjs.org",
+  );
 }
 
 const entryPath = process.argv[1];

@@ -9,7 +9,8 @@ import { stageThirdPartyNotices } from "../../../../../scripts/third-party-notic
 
 const cliRoot = resolve(import.meta.dirname, "..");
 const projectRoot = resolve(cliRoot, "../..");
-const executableFileMode = 0o755;
+// 与 scripts/build-npm-release.mjs 共用:发行包内的 zcode.cjs 必须带执行位。
+export const executableFileMode = 0o755;
 const packageJsonFile = "package.json";
 const rootPackageVersionError = "Root package.json must define a non-empty string version.";
 export const resolveBuildExternal = () => [

@@ -21,7 +21,8 @@ export interface TuiCopy {
     fromSession(sessionId: string): string;
   };
   copy: {
-    copied: string;
+    /** 选区复制成功提示;带字符数,输入框上方瞬时通知与侧栏状态行共用。 */
+    copied(characterCount: number): string;
     failed: string;
     unavailable: string;
   };
@@ -209,6 +210,10 @@ export interface TuiCopy {
       more(count: number): string;
       progress: string;
     };
+  };
+  sidebarPreference: {
+    /** 侧栏偏好写盘失败时的状态行提示;TUI 不落存储,失败不致命,不回滚内存态。 */
+    persistFailed(message: string): string;
   };
   status: {
     compactFailed: string;

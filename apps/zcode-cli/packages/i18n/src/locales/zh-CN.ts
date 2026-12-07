@@ -80,7 +80,7 @@ Slash Commands:
       fromSession: (sessionId) => `来自后台会话 ${sessionId}`,
     },
     copy: {
-      copied: "已复制选中文本到剪贴板。",
+      copied: (characterCount) => `已复制 ${characterCount} 个字符到剪贴板。`,
       failed: "无法复制选中文本。",
       unavailable: "当前终端不可用文本剪贴板复制。",
     },
@@ -269,6 +269,9 @@ Slash Commands:
         more: (count) => `还有 ${count} 项`,
         progress: "进度",
       },
+    },
+    sidebarPreference: {
+      persistFailed: (message) => `侧栏偏好保存失败:${message}`,
     },
     status: {
       compactFailed: "上下文压缩失败。",

@@ -134,6 +134,64 @@ test("places composer selections above the prompt input", () => {
   assert.equal(children.at(-1)?.type, InputActiveStatus);
 });
 
+test("renders the copy notice row directly above the prompt input", () => {
+  // 复制反馈不依赖侧栏可见性:通知行固定在输入框上方(QueuedInputPanel 与 InputPane 之间)。
+  const children = reactElementChildren(
+    ComposerInputArea({
+      busy: false,
+      contentWidth: 80,
+      contextUsage: {},
+      copy: getZCodeCopy("en-US").tui,
+      copyNotice: "Copied 12 characters to clipboard.",
+      draft: "",
+      editorRef: { current: null },
+      inputCursorToEndVersion: 0,
+      loginRequired: false,
+      mode: "build",
+      model: "default-deepseek/deepseek-v4-pro",
+      queuedInputs: [],
+      setDraftValue: () => undefined,
+      slashCommands: [],
+      submitValue: () => undefined,
+      thoughtLevel: "max",
+    }),
+  );
+
+  const noticeIndex = children.findIndex(
+    (child) => child.props?.children === "Copied 12 characters to clipboard.",
+  );
+  assert.notEqual(noticeIndex, -1);
+  assert.equal(children.at(-2)?.type, InputPane);
+  assert.ok(noticeIndex < children.length - 2, "notice renders above the input pane");
+});
+
+test("omits the copy notice row when there is no notice", () => {
+  const children = reactElementChildren(
+    ComposerInputArea({
+      busy: false,
+      contentWidth: 80,
+      contextUsage: {},
+      copy: getZCodeCopy("en-US").tui,
+      draft: "",
+      editorRef: { current: null },
+      inputCursorToEndVersion: 0,
+      loginRequired: false,
+      mode: "build",
+      model: "default-deepseek/deepseek-v4-pro",
+      queuedInputs: [],
+      setDraftValue: () => undefined,
+      slashCommands: [],
+      submitValue: () => undefined,
+      thoughtLevel: "max",
+    }),
+  );
+
+  assert.equal(
+    children.find((child) => child.props?.children === "Copied 12 characters to clipboard."),
+    undefined,
+  );
+});
+
 test("passes the busy active status outside the prompt input", () => {
   const children = reactElementChildren(
     ComposerInputArea({

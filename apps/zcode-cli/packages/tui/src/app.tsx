@@ -1,4 +1,4 @@
-import type { ModelUsageSummary, TodoItem, TurnId } from "@zcode/contracts";
+import type { ModelUsageSummary, TodoItem, TurnId, UiSidebarPreference } from "@zcode/contracts";
 import { getZCodeCopy } from "@zcode/i18n";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AppView } from "./app-view.js";
@@ -37,6 +37,9 @@ import { useTuiWorkflowRuns } from "./app-workflow-controller.js";
 import { useTuiApplyResult } from "./app-result.js";
 import { useSubagents } from "./app-subagents.js";
 import type { TuiOptions } from "./types.js";
+
+/** 选区复制通知的自动消失延时;OpenCode 同款交互,足够读完一句话又不残留。 */
+const COPY_NOTICE_MS = 2500;
 
 type TuiAppProps = {
   copySelection: () => Promise<SelectionCopyResult>;
@@ -98,12 +101,30 @@ export function TuiApp({
   const [inputCursorToEndVersion, setInputCursorToEndVersion] = useState(0);
   // dwf 运行态镜像：共享 reducer 逐事件维护 + 冷启动一次性补种，无第二时钟。
   const workflowRuns = useTuiWorkflowRuns({ copy: copy.tui, options, setMessages });
+  // useCallback 收敛引用:内联箭头会让 useSidebarController 的 toggleSidebar
+  // 在每次渲染(每个按键/流式 token)重建,回调依赖均稳定,可保持引用不变。
+  // oxlint 对 `options.persistSidebarPreference` 形式的依赖同时报 missing(options)
+  // 与 unnecessary(options.o...)互相矛盾,解构出函数引用后依赖语义明确
+  // (useSidebarController 的 onPreferenceChange 同款解法)。
+  const { persistSidebarPreference } = options;
+  const handleSidebarPreferenceChange = useCallback(
+    (preference: UiSidebarPreference) => {
+      // 写盘失败(配置文件损坏/只读 HOME/文件锁冲突)绝不能变成 unhandledRejection:
+      // CLI 把未处理 rejection 视为致命(process-errors.ts),这里折进状态行,TUI 保持可用。
+      // 内存偏好已切换不回滚;下次启动仍读旧值,写失败原因在状态行可见。
+      void Promise.resolve(persistSidebarPreference?.(preference)).catch(
+        (error: unknown) => {
+          const message = error instanceof Error ? error.message : String(error);
+          setStatus(copy.tui.sidebarPreference.persistFailed(message));
+        },
+      );
+    },
+    [copy, persistSidebarPreference, setStatus],
+  );
   const sidebar = useSidebarController({
     initialPreference: options.sidebarPreference,
     // 持久化所有权留在 CLI(写用户级配置文件);TUI 只上报变化。
-    onPreferenceChange: (preference) => {
-      void options.persistSidebarPreference?.(preference);
-    },
+    onPreferenceChange: handleSidebarPreferenceChange,
   });
   const subagents = useSubagents(options);
 
@@ -323,15 +344,46 @@ export function TuiApp({
     setStatus,
   });
 
-  const copyCurrentSelection = useCallback((): boolean => {
-    if (!hasCopyableSelection()) return false;
-    void copySelection().then((result) => {
+  // 选区复制瞬时通知(OpenCode 风格):侧栏状态行在侧栏隐藏/窄终端时不可见,
+  // 复制反馈必须不依赖侧栏。通知显示在输入框上方,常量延时后自动消失;
+  // 连续复制时重置计时器,卸载时清理,避免对已卸载组件 setState。
+  const [copyNotice, setCopyNotice] = useState<string | undefined>();
+  const copyNoticeTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useEffect(
+    () => () => clearTimeout(copyNoticeTimerRef.current),
+    [],
+  );
+  const showCopyNotice = useCallback((message: string | undefined) => {
+    if (message === undefined) return;
+    setCopyNotice(message);
+    clearTimeout(copyNoticeTimerRef.current);
+    copyNoticeTimerRef.current = setTimeout(() => setCopyNotice(undefined), COPY_NOTICE_MS);
+  }, []);
+
+  // 状态行与瞬时通知共用同一份 kind→文案映射(selectionCopyStatus),
+  // catch 路径构造 failed 结果复用同一函数,失败文案拼装只有一份。
+  const applyCopyResult = useCallback(
+    (result: SelectionCopyResult) => {
       const copyStatus = selectionCopyStatus(result, copy.tui.copy);
       if (copyStatus.status) setStatus(copyStatus.status);
       if (copyStatus.details) setStatusDetails(copyStatus.details);
-    });
+      showCopyNotice(copyStatus.notice);
+    },
+    [copy, showCopyNotice],
+  );
+  const copyCurrentSelection = useCallback((): boolean => {
+    if (!hasCopyableSelection()) return false;
+    void copySelection()
+      .then(applyCopyResult)
+      .catch((error: unknown) => {
+        // CLI 把未处理 rejection 视为致命(process-errors.ts),复制失败绝不能
+        // 崩进程(spec:剪贴板失败只出状态文本)。正常路径 handler 已把错误折进
+        // failed 结果,这里兜住链路外抛出(如选区超限的同步抛错)。
+        const message = error instanceof Error ? error.message : String(error);
+        applyCopyResult({ kind: "failed", message });
+      });
     return true;
-  }, [copy, copySelection, hasCopyableSelection]);
+  }, [applyCopyResult, copySelection, hasCopyableSelection]);
   const switchMode = useTuiModeSwitcher({
     mode,
     setMode,
@@ -388,6 +440,7 @@ export function TuiApp({
     contextUsage,
     copy: copy.tui,
     copyCurrentSelection,
+    copyNotice,
     draft,
     editorRef: inputEditorRef,
     inputCursorToEndVersion,

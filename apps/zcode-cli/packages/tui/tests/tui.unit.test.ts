@@ -14,7 +14,11 @@ import {
 } from "../src/app-shiki-highlighter.js";
 import { SIDEBAR_CONTENT_WIDTH, Sidebar } from "../src/app-sidebar.js";
 import { moveInputCursorToEnd } from "../src/app-input-pane.js";
-import { createSelectionCopyHandler, hasCopyableSelectionText } from "../src/app-copy.js";
+import {
+  createSelectionCopyHandler,
+  hasCopyableSelectionText,
+  selectionCopyStatus,
+} from "../src/app-copy.js";
 import {
   mergeProjectionContextUsage,
   modelNetworkRequestTargetFromPayload,
@@ -824,5 +828,40 @@ test("projection merge keeps the real context window and only takes contextUsed"
   assert.deepEqual(
     mergeProjectionContextUsage({ contextUsed: 1000, contextWindow: 800000 }, {}),
     { contextUsed: 1000, contextWindow: 800000 },
+  );
+});
+
+test("selection copy notice covers every copy result kind", () => {
+  const copy = getZCodeCopy("en-US").tui.copy;
+
+  // status 与 notice 由同一映射产生,每个 kind 两路一起断言。
+  const copied = selectionCopyStatus({ characterCount: 42, kind: "copied" }, copy);
+  assert.equal(copied.status, "Copied 42 characters to clipboard.");
+  assert.equal(copied.notice, "Copied 42 characters to clipboard.");
+  const unavailable = selectionCopyStatus({ kind: "unavailable" }, copy);
+  assert.equal(unavailable.status, copy.unavailable);
+  assert.equal(unavailable.notice, copy.unavailable);
+  const failed = selectionCopyStatus({ kind: "failed", message: "denied" }, copy);
+  assert.equal(failed.status, copy.failed);
+  assert.equal(failed.notice, `${copy.failed} denied`);
+  assert.deepEqual(failed.details, ["denied"]);
+  const failedWithoutMessage = selectionCopyStatus({ kind: "failed", message: "" }, copy);
+  assert.equal(failedWithoutMessage.notice, copy.failed);
+  // 空选区不给提示,不打扰用户。
+  const empty = selectionCopyStatus({ kind: "empty" }, copy);
+  assert.equal(empty.status, undefined);
+  assert.equal(empty.notice, undefined);
+});
+
+test("localized copy notice includes the character count in both locales", () => {
+  for (const locale of ["en-US", "zh-CN"] as const) {
+    const message = getZCodeCopy(locale).tui.copy.copied(3);
+    assert.ok(message.includes("3"), `${locale} notice includes count: ${message}`);
+  }
+  assert.match(getZCodeCopy("zh-CN").tui.copy.copied(5), /已复制 5 个字符/);
+  // 英文单数:复制 1 个字符时不得出现 "1 characters"。
+  assert.equal(
+    getZCodeCopy("en-US").tui.copy.copied(1),
+    "Copied 1 character to clipboard.",
   );
 });

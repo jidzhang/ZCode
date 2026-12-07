@@ -9,11 +9,18 @@ selection ends.
 
 - Dragging across selectable TUI text and releasing the mouse copies the selected
   text to the clipboard.
+- Every completed copy attempt reports a transient notice on a single row directly
+  above the prompt input (OpenCode-style toast): success includes the copied
+  character count; clipboard-unavailable and failure notices state the problem.
+  The notice auto-dismisses after 2.5 seconds and consecutive copies restart the
+  timer. Unlike the sidebar status row, the notice does not depend on sidebar
+  visibility, so it stays visible in narrow terminals and when the sidebar is
+  hidden.
 - `Ctrl+C` copies the current OpenTUI selection when one exists; otherwise it
   starts the TUI exit confirmation. The user must press `Ctrl+C` again in the
   confirmation window to exit.
 - `Ctrl+Y` copies the current OpenTUI selection without exiting.
-- Empty selections are ignored and cleared.
+- Empty selections are ignored and cleared; they never show a notice.
 - Clipboard failures surface as TUI status text instead of crashing the session.
 
 ## Boundaries

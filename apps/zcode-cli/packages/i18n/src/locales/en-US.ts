@@ -80,7 +80,10 @@ Slash Commands:
       fromSession: (sessionId) => `From background session ${sessionId}`,
     },
     copy: {
-      copied: "Copied selected text to clipboard.",
+      copied: (characterCount) =>
+        characterCount === 1
+          ? "Copied 1 character to clipboard."
+          : `Copied ${characterCount} characters to clipboard.`,
       failed: "Could not copy selected text.",
       unavailable: "Text clipboard copy is not available in this terminal.",
     },
@@ -272,6 +275,9 @@ Slash Commands:
         more: (count) => `+${count} more`,
         progress: "Progress",
       },
+    },
+    sidebarPreference: {
+      persistFailed: (message) => `Could not save the sidebar preference: ${message}`,
     },
     status: {
       compactFailed: "Context compression failed.",

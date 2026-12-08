@@ -182,16 +182,16 @@ test("rejects missing root package versions during CLI builds", async () => {
   }
 });
 
-test("desktop agent builds minify the app-facing JS bundle", () => {
+test("default CLI builds are minified release bundles", () => {
   assert.deepEqual(resolveBuildOptions([]), {
-    minify: false,
-    sourcemap: true,
+    minify: true,
+    sourcemap: false,
   });
   assert.deepEqual(resolveBuildOptions(["--desktop-agent"]), {
     minify: true,
     sourcemap: false,
   });
-  assert.deepEqual(resolveBuildOptions(["--desktop-agent"], { ZCODE_E2E_COVERAGE: "1" }), {
+  assert.deepEqual(resolveBuildOptions([], { ZCODE_E2E_COVERAGE: "1" }), {
     minify: false,
     sourcemap: true,
   });

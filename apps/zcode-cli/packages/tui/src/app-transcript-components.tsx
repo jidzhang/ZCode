@@ -131,6 +131,10 @@ export function MessageRow({
         width: "100%",
       },
     },
+    // guide 行的标记行（muted 色，置于内容之上）；其余 user 行没有行 chrome（speaker label 噪音大）。
+    ...(isUserMessage && message.guided
+      ? [h("text", { key: "guided", style: { fg: palette.muted } }, copy.input.steeredMarker)]
+      : []),
     ...(assistantText && parts.length === 0
       ? [
           h(MarkdownText, {

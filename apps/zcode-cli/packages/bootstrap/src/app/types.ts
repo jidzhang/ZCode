@@ -71,6 +71,7 @@ import type {
   TurnInputIntentMetadata,
   TurnSteerResult,
   UiLocale,
+  UiSidebarPreference,
   UiThemePreference,
   WorkflowEvent,
   WorkflowRunListItem,
@@ -314,6 +315,12 @@ export type SendInputOptions = SubmitPromptOptions & {
   delivery?: InputDelivery;
   /** sendText 的产品 guide/queue 意图；是否 busy 仍由 Core admission 判断。 */
   queueDelivery?: "guide" | "queue";
+  /**
+   * busy 且无 queueDelivery（或 guide 无法内联）时的去向：steer_queue（缺省，桌面端 v4
+   * auto-drain 消费）或 runtime_fifo（独立 CLI/TUI，当前回合结束后作为新回合串行执行）。
+   * 独立 CLI 没有 v4 消费者，TUI 必须传 runtime_fifo。
+   */
+  busyQueue?: "steer_queue" | "runtime_fifo";
   /** Highspeed 等必须延后到独立 turn 的输入，即使 admission 时已转为空闲也保持排队。 */
   requireQueue?: boolean;
   requireIdle?: boolean;
@@ -400,6 +407,9 @@ export interface ZCodeApp {
   getModelOption?(selection: ModelSelection): ZCodeModelOption | undefined;
   getLocale(): SupportedLocale;
   getTheme(): UiThemePreference;
+  /** TUI 侧栏持久化偏好;缺省 "auto"(按终端宽度自适应)。 */
+  getSidebarPreference(): UiSidebarPreference;
+  setSidebarPreference(preference: UiSidebarPreference): Promise<void>;
   getDefaultThoughtLevel(): string | undefined;
   getThoughtLevel(): string | undefined;
   loadSessionTranscript(): Promise<SessionTranscriptMessage[]>;

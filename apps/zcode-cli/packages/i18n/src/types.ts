@@ -21,7 +21,8 @@ export interface TuiCopy {
     fromSession(sessionId: string): string;
   };
   copy: {
-    copied: string;
+    /** 选区复制成功提示;带字符数,输入框上方瞬时通知与侧栏状态行共用。 */
+    copied(characterCount: number): string;
     failed: string;
     unavailable: string;
   };
@@ -34,7 +35,14 @@ export interface TuiCopy {
     busyPlaceholder: string;
     placeholder: string;
     queuedMore(count: number): string;
+    /** 全部为普通排队时的面板提示：queue 投递在本轮结束后才作为新回合发送。 */
     queuedSubmitHint: string;
+    queuedSteerHint: string;
+    queuedMixedHint: string;
+    /** 队列面板里 guide（插话）项的短标签；全 guide / 混合时的面板提示见 queuedSteerHint / queuedMixedHint。 */
+    queuedSteerTag: string;
+    /** Ctrl+Enter 插话（guide）注入当前轮后，回显 user 行上方的标记；文案对齐 desktop。 */
+    steeredMarker: string;
     queuedTitle(count: number): string;
     title: string;
     noHistorySource: string;
@@ -209,6 +217,10 @@ export interface TuiCopy {
       more(count: number): string;
       progress: string;
     };
+  };
+  sidebarPreference: {
+    /** 侧栏偏好写盘失败时的状态行提示;TUI 不落存储,失败不致命,不回滚内存态。 */
+    persistFailed(message: string): string;
   };
   status: {
     compactFailed: string;

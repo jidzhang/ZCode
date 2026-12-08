@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { MessageRow } from "../src/app-transcript-components.js";
+import { DEFAULT_TUI_COPY } from "../src/app-locale.js";
 import { palette } from "../src/app-model.js";
 import { detectMarkdownRenderMode, MarkdownText } from "../src/app-markdown.js";
 import { markdownSyntaxRules } from "../src/app-markdown-theme.js";
@@ -114,6 +115,28 @@ test("message rows hide speaker labels and only highlight user prompts", () => {
   );
   assert.equal(collectTextLines(userRow).some((line) => line.includes("User:")), false);
   assert.equal(collectTextLines(agentRow).some((line) => line.includes("Agent:")), false);
+});
+
+test("guided user rows carry a muted steered marker above the content", () => {
+  const guidedRow = MessageRow({
+    index: 0,
+    message: { content: "stop, do this instead", guided: true, role: "user" },
+  });
+  const plainRow = MessageRow({
+    index: 0,
+    message: { content: "queued follow-up", role: "user" },
+  });
+
+  const guidedLines = collectTextLines(guidedRow);
+  assert.equal(guidedLines[0], DEFAULT_TUI_COPY.input.steeredMarker);
+  assert.equal(guidedLines[1], "stop, do this instead");
+  assert.ok(
+    collectTextNodes(guidedRow).some(
+      (node) => node.text === DEFAULT_TUI_COPY.input.steeredMarker && node.style.fg === palette.muted,
+    ),
+  );
+  // 普通排队/直接提交的 user 行不带标记。
+  assert.deepEqual(collectTextLines(plainRow), ["queued follow-up"]);
 });
 
 test("message rows keep user and explicit plain text parts unformatted", () => {

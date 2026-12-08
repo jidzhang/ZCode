@@ -16,6 +16,7 @@ import type {
   DynamicWorkflowRunSessionSummary,
   PluginLoadOutcome,
   PluginMetadata,
+  UiSidebarPreference,
   WorkflowRunSnapshot,
   WorkflowRunStatus,
 } from "@zcode/contracts";
@@ -195,6 +196,8 @@ export type CommandCenterApp = {
   getCurrentModelOption?(): CommandCenterModelOption | undefined;
   getLocale?(): TuiSubmitPromptResult["locale"];
   getTheme?(): TuiSubmitPromptResult["theme"];
+  getSidebarPreference?(): UiSidebarPreference;
+  setSidebarPreference?(preference: UiSidebarPreference): Promise<void> | void;
   getThoughtLevel?(): string | undefined;
   loadSessionTranscript?(): Promise<NonNullable<TuiSubmitPromptResult["restoredMessages"]>>;
   readSubagents?: import("@zcode/tui").TuiReadSubagents;

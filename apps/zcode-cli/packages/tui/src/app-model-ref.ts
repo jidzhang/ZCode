@@ -35,3 +35,15 @@ export function modelDisplayParts(modelSelection: string): ModelDisplayParts {
 export function modelOptionValue(model: TuiModelOption): string {
   return `${model.ref.providerId}/${model.ref.modelId}`;
 }
+
+/**
+ * provider 名的上屏规则,与 desktop 模型菜单分组一致(modelSelectionGroups):
+ * `providerName || providerId`——providerName(bootstrap 派生为 providerLabel)
+ * 存在显示名字,缺失回退 providerId。不要采用"id 绝不上屏"的特殊场景规则
+ * (useWorkflowSubagentModelProviderName,仅限 workflow 子代理展示)。
+ */
+export function providerDisplayLabel(
+  option: Pick<TuiModelOption, "ref" | "providerLabel"> | undefined,
+): string {
+  return option?.providerLabel?.trim() || option?.ref.providerId.trim() || "";
+}

@@ -1,6 +1,6 @@
 {
   "name": "zcode",
-  "version": "4.0.0-safe.1",
+  "version": "4.0.2",
   "private": true,
   "type": "module",
   "imports": {
@@ -46,6 +46,7 @@
     "build:web-remote-control:test": "pnpm --filter @zcode/web exec vite build --base=/remote/__test__/",
     "build:web-share": "pnpm --filter @zcode/web-share build",
     "build:zcode": "node scripts/build-zcode.mjs",
+    "build:npm": "node scripts/build-npm-release.mjs",
     "build:bootstrap": "pnpm -r --filter \"./packages/*\" --filter \"!@zcode/desktop\" build && pnpm --filter @zcode/desktop build:no-runtime-assets",
     "build:sea": "pnpm --dir apps/zcode-cli build:sea",
     "build:sea:prepare": "pnpm exec tsc -b packages/shared --force && pnpm --filter=\"{./apps/zcode-cli/packages/*}...\" --filter=!@zcode/cli -r build && pnpm --filter @zcode/cli build",

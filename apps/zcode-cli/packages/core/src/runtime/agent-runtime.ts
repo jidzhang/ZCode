@@ -289,6 +289,7 @@ export class AgentRuntime {
   private pendingInputSequence = 0;
   /** sendQueuedNow reservation；只活在当前 CLI 进程，防 drain/多端重复提升。 */
   private pendingInputReservations = new Map<string, string>();
+  private runtimeFifoFallbackInputIds = new Set<string>();
   /** composer 编辑态冻结锁；只活在当前 CLI 进程，与 reservation 互斥。 */
   private pendingInputEditLocks = new Map<string, PendingInputEditLock>();
   // v4 setAutoDrain：false 时排队输入不自动消费

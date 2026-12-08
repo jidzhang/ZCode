@@ -215,6 +215,9 @@ const loggingSchema = z.object({
 const uiSchema = z.object({
   locale: z.enum(["auto", "en-US", "zh-CN"]).optional(),
   theme: z.enum(["auto", "dark", "light"]).optional(),
+  // TUI 侧栏持久化偏好(Ctrl+X B 写入)。zod 默认剥离未声明键,不登记这里
+  // 会导致"写文件成功、启动读回恒为 auto"的读写不对称(2026-12-06 探针实测)。
+  sidebar: z.enum(["auto", "hidden"]).optional(),
 });
 
 const toolConcurrencySchema = z.object({

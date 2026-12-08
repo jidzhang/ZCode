@@ -8,19 +8,52 @@ type ModelNetworkRequestTarget = {
   url: string;
 };
 
-export function validContextUsage(projection: ContextUsage): ContextUsage {
+/**
+ * turn result 投影只采信 contextUsed:projection.contextWindow 是旧 reducer 的
+ * 硬编码缺省 200000(会话启动没有事件携带真实窗口),不是模型真值。真实窗口由
+ * SessionCreated/ModelComplete payload 携带;照抄投影值会在每轮结果落地时把
+ * ModelComplete 刚写入的正确分母覆写回 200000——2026-12-07 实测:compact 按
+ * 用户配置的 800000 触发,侧栏却恒显 x/200000。
+ */
+export function mergeProjectionContextUsage(
+  current: ContextUsage,
+  projection: ContextUsage,
+): ContextUsage {
+  const contextUsed = validTokenCount(projection.contextUsed);
   return {
-    ...(validTokenCount(projection.contextUsed) !== undefined
-      ? { contextUsed: projection.contextUsed }
-      : {}),
-    ...(validTokenCount(projection.contextWindow) !== undefined
-      ? { contextWindow: projection.contextWindow }
-      : {}),
+    ...current,
+    ...(contextUsed !== undefined ? { contextUsed } : {}),
   };
 }
 
 export function contextWindowFromPayload(payload: Record<string, unknown>): number | undefined {
   return validTokenCount(numberField(payload, "contextWindow"));
+}
+
+/**
+ * 首轮 ModelComplete 到达前的侧栏分母:从完整模型清单推导当前选型的真实窗口。
+ * 会话启动没有任何事件携带真实窗口(投影停在 reducer 缺省 200000),而
+ * modelOptions[].contextWindow 来自 registry 解析(model.properties),是启动时
+ * 唯一可用的模型真值来源。推导不出(清单缺选型/无窗口)返回 undefined,显示为
+ * 未知,不合成缺省分母。
+ */
+export function contextWindowForModel(
+  model: string | undefined,
+  modelOptions:
+    | readonly {
+        contextWindow?: number;
+        ref: { modelId: string; providerId: string };
+      }[]
+    | undefined,
+): number | undefined {
+  if (!model) return undefined;
+  const option = modelOptions?.find(
+    (candidate) => `${candidate.ref.providerId}/${candidate.ref.modelId}` === model,
+  );
+  const contextWindow = option?.contextWindow;
+  return typeof contextWindow === "number" && Number.isFinite(contextWindow) && contextWindow > 0
+    ? contextWindow
+    : undefined;
 }
 
 export function usageFromPayload(payload: Record<string, unknown>): ModelUsageSummary | undefined {

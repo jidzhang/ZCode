@@ -14,8 +14,16 @@ import {
 } from "../src/app-shiki-highlighter.js";
 import { SIDEBAR_CONTENT_WIDTH, Sidebar } from "../src/app-sidebar.js";
 import { moveInputCursorToEnd } from "../src/app-input-pane.js";
-import { createSelectionCopyHandler, hasCopyableSelectionText } from "../src/app-copy.js";
-import { modelNetworkRequestTargetFromPayload } from "../src/app-event-data.js";
+import {
+  createSelectionCopyHandler,
+  hasCopyableSelectionText,
+  selectionCopyStatus,
+} from "../src/app-copy.js";
+import {
+  contextWindowForModel,
+  mergeProjectionContextUsage,
+  modelNetworkRequestTargetFromPayload,
+} from "../src/app-event-data.js";
 import { appendAgentResult } from "../src/app-submit.js";
 import type { Message, SidebarState, ToolTranscriptPart } from "../src/app-model.js";
 import {
@@ -806,3 +814,71 @@ function sessionEvent(type: SessionEventType, payload: unknown): SessionEvent {
     type,
   } as SessionEvent;
 }
+
+test("contextWindowForModel derives the real window from the full option list", () => {
+  const options = [
+    { contextWindow: 1000000, ref: { modelId: "glm-5.3", providerId: "bigmodel-api" } },
+    { contextWindow: 800000, ref: { modelId: "deepseek-v4.1-flash", providerId: "new-provider" } },
+    { ref: { modelId: "no-window", providerId: "p" } },
+  ];
+
+  // 当前选型命中 → 真实窗口;未命中/无窗口/非法输入 → undefined 不合成缺省。
+  assert.equal(contextWindowForModel("new-provider/deepseek-v4.1-flash", options), 800000);
+  assert.equal(contextWindowForModel("bigmodel-api/glm-5.3", options), 1000000);
+  assert.equal(contextWindowForModel("p/no-window", options), undefined);
+  assert.equal(contextWindowForModel("missing/model", options), undefined);
+  assert.equal(contextWindowForModel(undefined, options), undefined);
+  assert.equal(contextWindowForModel("new-provider/deepseek-v4.1-flash", undefined), undefined);
+});
+
+test("projection merge keeps the real context window and only takes contextUsed", () => {
+  // turn result 的 projection.contextWindow 是 reducer 缺省 200000,不是模型真值;
+  // 合并必须只取 contextUsed,否则每轮结果都会把 ModelComplete 写入的 800000
+  // 分母覆写回 200000。
+  const merged = mergeProjectionContextUsage(
+    { contextUsed: 1000, contextWindow: 800000 },
+    { contextUsed: 49697, contextWindow: 200000 },
+  );
+  assert.deepEqual(merged, { contextUsed: 49697, contextWindow: 800000 });
+
+  // 投影缺字段时保持现值。
+  assert.deepEqual(
+    mergeProjectionContextUsage({ contextUsed: 1000, contextWindow: 800000 }, {}),
+    { contextUsed: 1000, contextWindow: 800000 },
+  );
+});
+
+test("selection copy notice covers every copy result kind", () => {
+  const copy = getZCodeCopy("en-US").tui.copy;
+
+  // status 与 notice 由同一映射产生,每个 kind 两路一起断言。
+  const copied = selectionCopyStatus({ characterCount: 42, kind: "copied" }, copy);
+  assert.equal(copied.status, "Copied 42 characters to clipboard.");
+  assert.equal(copied.notice, "Copied 42 characters to clipboard.");
+  const unavailable = selectionCopyStatus({ kind: "unavailable" }, copy);
+  assert.equal(unavailable.status, copy.unavailable);
+  assert.equal(unavailable.notice, copy.unavailable);
+  const failed = selectionCopyStatus({ kind: "failed", message: "denied" }, copy);
+  assert.equal(failed.status, copy.failed);
+  assert.equal(failed.notice, `${copy.failed} denied`);
+  assert.deepEqual(failed.details, ["denied"]);
+  const failedWithoutMessage = selectionCopyStatus({ kind: "failed", message: "" }, copy);
+  assert.equal(failedWithoutMessage.notice, copy.failed);
+  // 空选区不给提示,不打扰用户。
+  const empty = selectionCopyStatus({ kind: "empty" }, copy);
+  assert.equal(empty.status, undefined);
+  assert.equal(empty.notice, undefined);
+});
+
+test("localized copy notice includes the character count in both locales", () => {
+  for (const locale of ["en-US", "zh-CN"] as const) {
+    const message = getZCodeCopy(locale).tui.copy.copied(3);
+    assert.ok(message.includes("3"), `${locale} notice includes count: ${message}`);
+  }
+  assert.match(getZCodeCopy("zh-CN").tui.copy.copied(5), /已复制 5 个字符/);
+  // 英文单数:复制 1 个字符时不得出现 "1 characters"。
+  assert.equal(
+    getZCodeCopy("en-US").tui.copy.copied(1),
+    "Copied 1 character to clipboard.",
+  );
+});

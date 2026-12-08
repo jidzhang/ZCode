@@ -23,6 +23,10 @@ contract.
 - Picker rows prioritize the human model name on the left. The provider name
   is right-aligned and rendered with muted emphasis so users can scan models
   first while still seeing the provider boundary.
+- Provider display matches the desktop model menu rule
+  (`providerName || providerId`): the picker, sidebar `Provider` row, and
+  composer status show the human `providerLabel` when it exists and fall back
+  to the raw `providerId` when the provider has no configured name.
 - Typing while the picker is open filters by model id, configured display name,
   alias, and generated command text.
 - Up and Down move the highlighted model.
@@ -63,9 +67,11 @@ model switches directly.
 ## Sidebar Projection
 
 - The sidebar `Run` section renders `Provider` and `Model` as separate rows.
-- The projection is derived from the canonical formatted model ref by splitting
-  on the first `/`, matching the runtime `provider/model` contract where model
-  ids may themselves contain `/`.
+- The `Provider` row shows the effective provider label (`providerDisplayLabel`:
+  `providerLabel` when it exists, else the `providerId` — same fallback as the
+  desktop model menu). The `Model` row keeps the model id parsed from the
+  canonical ref (splitting on the first `/`, matching the runtime
+  `provider/model` contract where model ids may themselves contain `/`).
 - If the current model projection is a bare model id, the `Provider` row renders
   `-` and the `Model` row renders the bare id.
 - A `model_selected` session event with `modelRef.providerId` and

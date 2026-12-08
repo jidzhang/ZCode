@@ -80,7 +80,10 @@ Slash Commands:
       fromSession: (sessionId) => `From background session ${sessionId}`,
     },
     copy: {
-      copied: "Copied selected text to clipboard.",
+      copied: (characterCount) =>
+        characterCount === 1
+          ? "Copied 1 character to clipboard."
+          : `Copied ${characterCount} characters to clipboard.`,
       failed: "Could not copy selected text.",
       unavailable: "Text clipboard copy is not available in this terminal.",
     },
@@ -93,7 +96,11 @@ Slash Commands:
       busyPlaceholder: "Type to queue input",
       placeholder: "Type a prompt",
       queuedMore: (count) => `+ ${count} more queued`,
-      queuedSubmitHint: "Submitted after the next tool call.",
+      queuedSubmitHint: "Submitted after the current turn finishes.",
+      queuedSteerTag: "steer",
+      queuedSteerHint: "Steered into the current turn at its next step.",
+      queuedMixedHint: "Steered items join at the next step; others after the turn.",
+      steeredMarker: "Conversation steered",
       queuedTitle: (count) => ` Queue (${count}) `,
       title: "Input",
       noHistorySource: "No input history source is configured.",
@@ -272,6 +279,9 @@ Slash Commands:
         more: (count) => `+${count} more`,
         progress: "Progress",
       },
+    },
+    sidebarPreference: {
+      persistFailed: (message) => `Could not save the sidebar preference: ${message}`,
     },
     status: {
       compactFailed: "Context compression failed.",

@@ -114,3 +114,61 @@ jobs:
             packages/desktop/dist/*-mac-arm64.zip
           retention-days: 7
           if-no-files-found: error
+
+  # npm 发布渠道(specs/zcode-unified-distribution.md):构建脚本自带生产 provider
+  # 配置守卫;发布顺序先 tui 后 cli(cli 依赖 tui 先上架)。NPM_TOKEN 是仓库级
+  # secret(setup-node 的 registry-url 把它写进 runner 的 .npmrc)。
+  publish-npm:
+    needs: create-release
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24.14.0
+          cache: pnpm
+          registry-url: https://registry.npmjs.org
+      - run: pnpm install --frozen-lockfile
+        shell: bash
+      - run: node scripts/build-npm-release.mjs
+        env:
+          ZCODE_ENV: production
+        shell: bash
+      - name: Pack tarballs
+        run: |
+          VERSION=$(node -p "require('./package.json').version")
+          (cd "dist/zcode/npm/$VERSION/zcode-cli" && npm pack)
+          (cd "dist/zcode/npm/$VERSION/zcode-tui" && npm pack)
+        shell: bash
+      - name: Publish to npm
+        if: env.PUBLISH == 'true'
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: |
+          VERSION=$(node -p "require('./package.json').version")
+          # 逐包幂等:只看 cli 一处会让部分失败后的重跑卡死(tui 已上架时,
+          # else 分支第一条 npm publish 就因版本已存在而退出非零,cli 永远发不出去)。
+          # 顺序是依赖属性:tui 是 cli 的 dependency,必须先发。
+          publish_if_missing() {
+            local pkg="$1"
+            if npm view "@dc99-tech/$pkg@$VERSION" version --registry https://registry.npmjs.org >/dev/null 2>&1; then
+              echo "[publish-npm] @dc99-tech/$pkg@$VERSION already published; skipping"
+            else
+              npm publish --registry https://registry.npmjs.org "dist/zcode/npm/$VERSION/$pkg"
+            fi
+          }
+          publish_if_missing zcode-tui
+          publish_if_missing zcode-cli
+        shell: bash
+      - name: Upload artifacts (npm packages)
+        if: env.PUBLISH != 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: npm-packages
+          path: dist/zcode/npm/**/*.tgz
+          retention-days: 7
+          if-no-files-found: error

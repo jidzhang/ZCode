@@ -77,6 +77,7 @@ export const ConfigKey = {
   // UI
   UiLocale: "ui.locale",
   UiTheme: "ui.theme",
+  UiSidebar: "ui.sidebar",
 } as const;
 
 export type ConfigKey = (typeof ConfigKey)[keyof typeof ConfigKey];
@@ -148,7 +149,9 @@ export type ConfigValue<K extends ConfigKey> = K extends "modelStream.idleTimeou
                                                 ? UiLocale
                                                 : K extends "ui.theme"
                                                   ? UiThemePreference
-                                                  : unknown;
+                                                  : K extends "ui.sidebar"
+                                                    ? UiSidebarPreference
+                                                    : unknown;
 
 // ============================================================
 // Config Scope
@@ -254,6 +257,8 @@ export interface RuntimeConfig {
   ui: {
     locale: UiLocale;
     theme: UiThemePreference;
+    /** TUI 侧栏显式偏好:用户 Ctrl+X B 切换后持久化;缺省 auto(按终端宽度自适应)。 */
+    sidebar?: UiSidebarPreference;
   };
 }
 
@@ -280,6 +285,10 @@ export type SupportedLocale = "en-US" | "zh-CN";
 export type UiLocale = SupportedLocale | "auto";
 export type UiThemeMode = "dark" | "light";
 export type UiThemePreference = UiThemeMode | "auto";
+export type UiSidebarPreference = "auto" | "hidden";
+
+/** TUI 侧栏偏好的统一缺省值;各层(bootstrap/CLI/TUI)不得散落 "auto" 字面量。 */
+export const DEFAULT_UI_SIDEBAR_PREFERENCE: UiSidebarPreference = "auto";
 
 export const DEFAULT_MODEL_STREAM_IDLE_TIMEOUT_MS = 600_000;
 
@@ -357,6 +366,7 @@ export const DefaultRuntimeConfig: RuntimeConfig = {
   ui: {
     locale: "en-US",
     theme: "auto",
+    sidebar: DEFAULT_UI_SIDEBAR_PREFERENCE,
   },
 };
 

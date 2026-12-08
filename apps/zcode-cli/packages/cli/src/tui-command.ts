@@ -1,4 +1,4 @@
-import type { ToolSearchMode } from "@zcode/contracts";
+import { DEFAULT_UI_SIDEBAR_PREFERENCE, type ToolSearchMode } from "@zcode/contracts";
 import type { RunContext, GlobalOptions } from "@zcode/shared-types";
 import { resolveZCodeRuntimeEnv, type DynamicWorkflowMode } from "@zcode/shared";
 import { createNodeClipboardImageReader } from "./clipboard-image.js";
@@ -9,6 +9,7 @@ import { listCustomCommandsForTui, loadInitialTuiSessionMetadata } from "./tui-c
 import { createTuiSubmitPrompt } from "./tui-prompt-handler.js";
 import { loadTuiRuntime } from "./tui-runtime-loader.js";
 import { resolveTuiStartupLocale } from "./tui-startup-locale.js";
+import { prepareWindowsTuiConsole } from "./windows-console-utf8.js";
 import { createWorkspacePathSuggestionProvider } from "./tui-workspace-paths.js";
 import { resolveWorkspaceGitBranch } from "./tui-workspace-git.js";
 import { createCliModeState, currentCliMode } from "./tui-command-state.js";
@@ -31,6 +32,10 @@ export const runTuiCommand = async (
 ): Promise<number> => {
   try {
     const modeState = createCliModeState(mode);
+    // 必须在 opentui 原生渲染器启动前完成控制台 UTF-8/VT 初始化(见
+    // windows-console-utf8.ts 的根因记录),否则中文系统 GBK 代码页会把
+    // 原生层直写的 UTF-8 字节误解码,产生乱码与 ESC 残片。
+    await prepareWindowsTuiConsole();
     const runTui = deps.runTui ?? (await loadTuiRuntime()).runTui;
     const workspaceDirectory = (deps.cwd ?? process.cwd)();
     const env = deps.env ?? process.env;
@@ -83,12 +88,18 @@ export const runTuiCommand = async (
             loginRequired: metadata.loginRequired,
             locale: metadata.locale ?? startupLocale,
             theme: metadata.theme ?? "auto",
+            sidebarPreference: metadata.sidebarPreference ?? DEFAULT_UI_SIDEBAR_PREFERENCE,
             modelOptions: metadata.modelOptions,
             effortOptions: metadata.effortOptions,
             slashCommands: listSlashCommandSuggestions(customCommands, { workflowMode }),
             workspaceGitBranch,
           };
         },
+        // 侧栏偏好持久化所有权留在 CLI:写用户级配置文件(config.ui.sidebar),
+        // TUI 只上报变化,不落任何存储。Promise.resolve 抹平可选调用的 undefined,
+        // rejection 由 TUI 侧 catch。
+        persistSidebarPreference: (preference) =>
+          Promise.resolve(promptHandler.setSidebarPreference?.(preference)),
         locale: startupLocale,
         developerMode,
         version,

@@ -80,7 +80,7 @@ Slash Commands:
       fromSession: (sessionId) => `来自后台会话 ${sessionId}`,
     },
     copy: {
-      copied: "已复制选中文本到剪贴板。",
+      copied: (characterCount) => `已复制 ${characterCount} 个字符到剪贴板。`,
       failed: "无法复制选中文本。",
       unavailable: "当前终端不可用文本剪贴板复制。",
     },
@@ -93,7 +93,11 @@ Slash Commands:
       busyPlaceholder: "输入内容会排队",
       placeholder: "输入提示词",
       queuedMore: (count) => `还有 ${count} 条排队中`,
-      queuedSubmitHint: "下一次工具调用后提交。",
+      queuedSubmitHint: "本轮结束后发送。",
+      queuedSteerTag: "插话",
+      queuedSteerHint: "下一步开始时插话进当前回合。",
+      queuedMixedHint: "插话项在下一步生效，其余本轮结束后发送。",
+      steeredMarker: "已引导对话",
       queuedTitle: (count) => ` 队列（${count}） `,
       title: "输入",
       noHistorySource: "未配置输入历史来源。",
@@ -269,6 +273,9 @@ Slash Commands:
         more: (count) => `还有 ${count} 项`,
         progress: "进度",
       },
+    },
+    sidebarPreference: {
+      persistFailed: (message) => `侧栏偏好保存失败:${message}`,
     },
     status: {
       compactFailed: "上下文压缩失败。",

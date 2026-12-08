@@ -9,10 +9,10 @@ import { stageThirdPartyNotices } from "../../../../../scripts/third-party-notic
 
 const cliRoot = resolve(import.meta.dirname, "..");
 const projectRoot = resolve(cliRoot, "../..");
-const executableFileMode = 0o755;
+// 与 scripts/build-npm-release.mjs 共用:发行包内的 zcode.cjs 必须带执行位。
+export const executableFileMode = 0o755;
 const packageJsonFile = "package.json";
 const rootPackageVersionError = "Root package.json must define a non-empty string version.";
-const desktopAgentBuildFlag = "--desktop-agent";
 export const resolveBuildExternal = () => [
   "@zcode/tui",
   "playwright-core",
@@ -127,15 +127,14 @@ export const readRootPackageVersion = async ({ root = projectRoot } = {}) => {
   return packageJson.version;
 };
 
-export const resolveBuildOptions = (args = [], env = process.env) => {
-  const desktopAgent = args.includes(desktopAgentBuildFlag);
+export const resolveBuildOptions = (_args = [], env = process.env) => {
   const e2eCoverage = env.ZCODE_E2E_COVERAGE === "1";
 
   return {
-    // desktop-agent 正常发布仍需压缩且不携带 map；E2E coverage
-    // 专用构建必须保留原始符号和 source map，c8 才能回映到各 package 的 TS 源码。
-    minify: desktopAgent && !e2eCoverage,
-    sourcemap: e2eCoverage || !desktopAgent,
+    // 默认构建即发行形态：压缩 JS、不生成 sourcemap。E2E coverage 专用构建必须
+    // 保留原始符号和 source map，c8 才能回映到各 package 的 TS 源码。
+    minify: !e2eCoverage,
+    sourcemap: e2eCoverage,
   };
 };
 
@@ -160,11 +159,13 @@ export const resolveBuildAliases = ({
 export const buildCli = async ({
   cliDirectory = cliRoot,
   rootDirectory = projectRoot,
-  minify = false,
-  sourcemap = true,
+  minify = true,
+  sourcemap = false,
   env = process.env,
+  // 版本轴统一(2026-12-06 定案):--version 与 npm 包版本取仓库根 package.json,
+  // 与桌面端/发布 tag 同线;apps/zcode-cli 的独立版本线不再驱动运行时显示。
   version = readRootPackageVersion({
-    root: rootDirectory,
+    root: resolve(rootDirectory, "../.."),
   }),
 } = {}) => {
   const cliVersion = await version;
@@ -202,9 +203,8 @@ export const buildCli = async ({
     // SEA 资源由 build-sea 的 native asset 收集阶段单独处理。
     external: resolveBuildExternal(),
     format: "cjs",
-    // 桌面 app 集成只内置 zcode.cjs，旧 desktop-agent 构建复用 CLI 调试产物，
-    // 未压缩且会留下指向未随包复制的 sourcemap。桌面 agent 模式压缩 JS，同时保留
-    // 函数/类名，避免依赖 name 的诊断与注册逻辑被 esbuild 标识符压缩影响。
+    // 默认发行构建压缩 JS，同时保留函数/类名，避免依赖 name 的诊断与注册逻辑
+    // 被 esbuild 标识符压缩影响。
     keepNames: minify,
     legalComments: "none",
     logLevel: "info",

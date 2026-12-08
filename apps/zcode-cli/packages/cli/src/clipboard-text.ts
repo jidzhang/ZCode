@@ -5,7 +5,13 @@ const DEFAULT_MAX_CLIPBOARD_TEXT_BYTES = 1024 * 1024;
 const OSC_52_CLIPBOARD_TARGET = "c";
 const OSC_52_PREFIX = "\x1b]52;";
 const OSC_52_SUFFIX = "\x07";
-const POWERSHELL_SET_CLIPBOARD = "Set-Clipboard -Value ([Console]::In.ReadToEnd())";
+// 管道喂给 PowerShell 的字节是 UTF-8,但 [Console]::In 按 console 输入代码页
+// 解码——中文 Windows 默认 GBK(936),UTF-8 中文按 GBK 配对后写进剪贴板即成
+// "鍦ㄣ€?"乱码(2026-12-07 实测复现,含星形平面字符 👍→馃憤)。读 stdin 前必须
+// 先把 InputEncoding 切到 UTF-8;无 console 场景该赋值抛错,命令以非零退出,
+// 由上层当作该候选失败处理(OSC 52 已写过正确内容,不会被覆盖)。
+const POWERSHELL_SET_CLIPBOARD =
+  "[Console]::InputEncoding = [System.Text.Encoding]::UTF8; Set-Clipboard -Value ([Console]::In.ReadToEnd())";
 
 type CommandResult = {
   exitCode: number | null;

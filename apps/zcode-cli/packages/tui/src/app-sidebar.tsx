@@ -221,9 +221,11 @@ function statusLines(props: SidebarProps): React.ReactNode[] {
 function runLines(props: SidebarProps): React.ReactNode[] {
   const copy = props.copy ?? DEFAULT_TUI_COPY;
   const modelParts = modelDisplayParts(props.model);
+  // provider 名与 desktop 一致:有名字显示名字,缺失回退 ref 里的 providerId。
+  const providerDisplay = props.providerDisplay?.trim() || modelParts.provider;
   return [
     rowLine(copy.sidebar.run.mode, props.mode, "mode"),
-    rowLine(copy.sidebar.run.provider, modelParts.provider, "provider"),
+    rowLine(copy.sidebar.run.provider, providerDisplay, "provider"),
     rowLine(copy.sidebar.run.model, modelParts.model, "model"),
     rowLine(copy.sidebar.run.thought, props.thoughtLevel, "thought"),
     rowLine(copy.sidebar.run.workspace, props.workspaceDirectory ?? "-", "workspace"),

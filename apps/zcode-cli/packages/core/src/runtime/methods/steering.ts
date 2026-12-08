@@ -6,6 +6,7 @@ import {
 } from "../permission-grant-recovery.js";
 import { runtimeInputMetadata } from "../../agent/runtime-input-presentation.js";
 import { refreshWorkspaceTrustAdmission } from "./mcp.js";
+import { enqueueRuntimeFifoTurn } from "./prompt-admission.js";
 import { withConversationQuotes } from "../helpers/conversation-quotes.js";
 import {
   CoreErrorType,
@@ -554,6 +555,13 @@ export async function fallbackPendingGuidesToQueue(
 ): Promise<number> {
   if (this.activeTurn !== options.activeTurn) return 0;
   let changed = 0;
+  // 独立 CLI（busyQueue=runtime_fifo 接纳的 guide）没有 v4 auto-drain 消费者：降级后不能留在
+  // 无人提升的 queue 车道，收集起来在循环外改投 runtime FIFO（循环内不能动 pendingInputs）。
+  const fifoPromoted: Array<{
+    id: string;
+    input: string;
+    intent?: PendingTurnInput["intent"];
+  }> = [];
   for (const pendingInput of options.activeTurn.pendingInputs) {
     if (pendingInputDelivery(pendingInput) !== "guide") continue;
     const intent = pendingInput.intent
@@ -579,6 +587,9 @@ export async function fallbackPendingGuidesToQueue(
     options.events?.push(event);
     pendingInput.delivery = "queue";
     if (intent) pendingInput.intent = intent;
+    if (this.runtimeFifoFallbackInputIds.delete(pendingInput.id)) {
+      fifoPromoted.push({ id: pendingInput.id, input: pendingInput.input, intent });
+    }
     changed += 1;
     this.logger?.debug("Guide input fell back to ordinary queue", {
       ...traceContextToLogContext(options.traceContext),
@@ -588,6 +599,34 @@ export async function fallbackPendingGuidesToQueue(
       pendingInputId: pendingInput.id,
       status: "completed",
       targetTurnId: options.activeTurn.turnId,
+    });
+  }
+  for (const item of fifoPromoted) {
+    // 与 v4 sendQueuedNow 同路：按 promoted 从队列摘除（session_input 保留，供新回合 persist 提升），
+    // 再以同一 inputId 把命令入 FIFO；TurnStarted.inputId 与原 pendingInputId 一致，客户端可对账。
+    const removed = await this.removePendingInputById({
+      pendingInputId: item.id,
+      reason: "promoted",
+      traceContext: options.traceContext,
+    });
+    if (!removed) continue;
+    // queueItemId 进入 intent 的必填变体（与 v4 提升同形），供新回合 persistUserPrompt 提升 session_input。
+    const promotedIntent: TurnInputIntentMetadata = {
+      ...item.intent,
+      admittedAt: item.intent?.admittedAt ?? Date.now(),
+      admittedDelivery: "queue",
+      admissionSeq: item.intent?.admissionSeq ?? 0,
+      clientId: item.intent?.clientId ?? "runtime-fifo",
+      kind: item.intent?.kind ?? "sendText",
+      queueItemId: item.id,
+      requestedDelivery: item.intent?.requestedDelivery ?? "guide",
+      sourceCommandId: item.id,
+    };
+    await enqueueRuntimeFifoTurn.call(this, {
+      input: item.input,
+      inputId: item.id,
+      intent: promotedIntent,
+      traceContext: options.traceContext,
     });
   }
   return changed;

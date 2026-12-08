@@ -40,6 +40,29 @@ and composer room in narrower terminals.
 - Any non-sidebar key clears the armed leader state and continues through the
   normal keyboard path.
 
+## Persistence
+
+- The user's explicit sidebar preference persists across runs under
+  `ui.sidebar` (`"auto" | "hidden"`), following the same read/write channel as
+  `ui.locale` (`getLocaleConfigPath`: the write lands in the user config file,
+  or in the project config file when that project file declares `ui.locale`;
+  file-locked atomic patch, ownership stays in the CLI). Sidebar is a personal
+  display preference; routing it to the user file unconditionally would be a
+  deliberate channel change, not a bugfix.
+- Startup reads `config.ui.sidebar` into the sidebar controller before the
+  first paint (via `loadStartupOptions`); toggling reports the new preference
+  through `persistSidebarPreference` and the CLI writes it.
+- A failed preference write must never crash the session: the TUI catches the
+  rejection and surfaces it as a transient status line
+  (`tui.sidebarPreference.persistFailed`); the in-memory toggle stays, and the
+  next run reads the previously stored value.
+- Narrow-terminal overlay open/close is transient and never persisted — in
+  both directions: hiding the docked sidebar on a wide terminal stores
+  `hidden`, re-showing it stores `auto`, and opening or closing the
+  narrow-terminal overlay (including from a stored `hidden` preference) never
+  touches the stored preference. Only the explicit `auto`/`hidden` preference
+  is stored.
+
 ## State And Boundaries
 
 - The state is local TUI presentation state only. It does not affect session,

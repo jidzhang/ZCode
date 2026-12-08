@@ -19,11 +19,13 @@ import {
   resolveCtrlCExitIntent,
   shouldClearPromptDraftOnCtrlC,
   shouldHandleInputHistoryNavigation,
+  steerSubmitDeliveryFor,
   workflowExpansionActionFor,
 } from "./app-keyboard-helpers.js";
 import { handleSuggestionNavigationKey } from "./app-keyboard-suggestions.js";
 import { createSidebarShortcutState, type SidebarShortcutState } from "./app-sidebar-shortcut.js";
 import { handleSidebarShortcutKey } from "./app-sidebar-keyboard.js";
+import type { PromptInputEditor } from "./app-input-pane.js";
 import type {
   ApprovalPrompt,
   DraftAttachment,
@@ -73,6 +75,8 @@ type UseTuiKeyboardControlsOptions = {
   modeSelection: ModeCommandSelectionState | undefined;
   onExit: (code: number) => void;
   pasteClipboardImage: () => Promise<void>;
+  /** 输入框编辑器；插话提交与 textarea onSubmit 同源读缓冲，不依赖 React 草稿状态刷新。 */
+  promptEditorRef?: MutableRefObject<PromptInputEditor | null>;
   recallNextInput: () => Promise<void>;
   recallPreviousInput: () => Promise<void>;
   selection: SelectionState | undefined;
@@ -112,6 +116,7 @@ export function useTuiKeyboardControls({
   modeSelection,
   onExit,
   pasteClipboardImage,
+  promptEditorRef,
   recallNextInput,
   recallPreviousInput,
   selection,
@@ -243,6 +248,21 @@ export function useTuiKeyboardControls({
             void submitValue(compactRetryCommand, { preserveSelection: true });
             return;
           }
+        }
+
+        // busy 插话键位（Ctrl+Enter）：必须在 textarea 之前消费——OpenTUI 全局 handler
+        // 先于焦点 renderable 执行。textarea 绑定表按修饰键精确匹配，ctrl+return 无绑定
+        // 会被它直接丢弃（既不提交也不换行），且 SubmitEvent 不带修饰键，所以插话只能
+        // 在全局层拦截。空草稿交给 submitValue 走统一的空提示状态，与普通 Enter 一致。
+        // 修复原因：draftValue 是 React 状态，同一 stdin 批次内最后一个字符与 Ctrl+Enter
+        // 一起到达时还没重渲染，按它提交会截断草稿；与 textarea onSubmit 同源读编辑器缓冲。
+        const steerDelivery = steerSubmitDeliveryFor({ key });
+        if (steerDelivery) {
+          consumeKey(key);
+          void submitValue(promptEditorRef?.current?.plainText ?? draftValue, {
+            followupDelivery: steerDelivery,
+          });
+          return;
         }
 
         // Mode switching belongs to the composer, including while @ suggestions
@@ -395,6 +415,7 @@ export function useTuiKeyboardControls({
         modeSelection,
         onExit,
         pasteClipboardImage,
+        promptEditorRef,
         recallNextInput,
         recallPreviousInput,
         selection,

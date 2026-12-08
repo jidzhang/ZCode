@@ -1,3 +1,4 @@
+import type { UiSidebarPreference } from "@zcode/contracts";
 import type {
   TuiEffortOption,
   TuiListMcpServers,
@@ -28,6 +29,8 @@ export type TuiPromptHandler = TuiSubmitPrompt & {
   getMainSessionId?: TuiGetMainSessionId;
   registerPermissionRequester?: TuiRegisterPermissionRequester;
   listModelOptions?: () => Promise<readonly TuiModelOption[]>;
+  /** 侧栏偏好写通道;持久化所有权留在 CLI(用户级配置文件)。 */
+  setSidebarPreference?: (preference: UiSidebarPreference) => Promise<void>;
   recallPreviousInput?: TuiRecallPreviousInput;
   sendInput?: TuiSendInput;
   setMode?: TuiSetMode;

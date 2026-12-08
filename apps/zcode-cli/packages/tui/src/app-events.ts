@@ -10,6 +10,7 @@ import type React from "react";
 import type {
   CacheStats,
   ContextUsage,
+  FollowupDelivery,
   Message,
   ModifiedFileStat,
   NetworkRequest,
@@ -26,10 +27,24 @@ import { appendSystemErrorMessage } from "./app-transcript-errors.js";
 import { applyTurnCompleteEvent, applyTurnCompleteFallbackResponse } from "./app-turn-complete.js";
 import { applyToolTranscriptEvent } from "./app-tool-transcript.js";
 import { DEFAULT_TUI_COPY } from "./app-locale.js";
-import { removeQueuedInputs, upsertQueuedInput } from "./app-queued-inputs.js";
+import {
+  removeQueuedInputs,
+  retainNextTurnQueuedInputs,
+  upsertQueuedInput,
+} from "./app-queued-inputs.js";
+import { redactSensitivePromptForTranscript } from "./app-submit.js";
 import { applyCompactTimelineEvent, applyCompactTurnErrorEvent } from "./app-compact-timeline.js";
 import { applyWorkflowProgressEvent, type WorkflowMirrorSetter } from "./app-workflow-events.js";
 import { asRecord, formatNumber, numberField, stringField } from "./state.js";
+
+/** 任意来源（TUI 提交 / FIFO 排队项 / 后台通知）的回合开始事实；controlOnly 轮不计 busy。 */
+export type TurnStartedFact = {
+  controlOnly: boolean;
+  input: string;
+  inputId: string | undefined;
+  messageId: string | undefined;
+  turnId: TurnId | undefined;
+};
 
 type SessionEventHandlers = {
   setActiveTurnId: (turnId: TurnId | undefined) => void;
@@ -43,6 +58,9 @@ type SessionEventHandlers = {
   setModifiedFiles?: React.Dispatch<React.SetStateAction<ModifiedFileStat[]>>;
   setNetworkRequests: React.Dispatch<React.SetStateAction<NetworkRequest[]>>;
   setQueuedInputs?: React.Dispatch<React.SetStateAction<QueuedInput[]>>;
+  /** FIFO 排队项据 onTurnStarted 按 inputId 回显并交接 AbortController（specs/tui-busy-steer-modifier.md 规则 10）。 */
+  onTurnStarted?: (turn: TurnStartedFact) => void;
+  onTurnFinished?: (turnId: TurnId | undefined) => void;
   setStatus: (status: string) => void;
   setTodos: React.Dispatch<React.SetStateAction<TodoItem[]>>;
   setUsage: React.Dispatch<React.SetStateAction<ModelUsageSummary | undefined>>;
@@ -67,32 +85,49 @@ export function applySessionEventToState(
     case SessionEventType.TurnStarted:
       handlers.setActiveTurnId(event.turnId);
       handlers.setStatus(copy.status.thinking);
+      handlers.onTurnStarted?.({
+        controlOnly: stringField(payload, "executionKind") === "controlOnly",
+        input: stringField(payload, "input") ?? "",
+        inputId: stringField(payload, "inputId"),
+        messageId: stringField(payload, "messageId"),
+        turnId: event.turnId,
+      });
       break;
     case SessionEventType.TurnComplete:
       applyTurnCompleteEvent(payload, handlers.setUsage, handlers.setCacheStats);
       applyTurnCompleteFallbackResponse(payload, handlers.setMessages);
       handlers.setStatus(copy.status.ready);
       handlers.setActiveTurnId(undefined);
-      handlers.setQueuedInputs?.([]);
+      clearTurnScopedQueuedInputs(handlers.setQueuedInputs);
+      handlers.onTurnFinished?.(event.turnId);
       break;
     case SessionEventType.TurnError:
     case SessionEventType.ModelError:
       if (stringField(payload, "turnPhase") === "compact") {
         applyCompactTurnErrorEvent(payload, handlers.setLastError, handlers.setMessages);
         handlers.setStatus(copy.status.compactFailed);
-        handlers.setQueuedInputs?.([]);
+        clearTurnScopedQueuedInputs(handlers.setQueuedInputs);
+        handlers.onTurnFinished?.(event.turnId);
         break;
       }
       applyTurnErrorEvent(payload, handlers.setLastError, handlers.setMessages);
       handlers.setStatus(copy.status.turnFailed);
-      handlers.setQueuedInputs?.([]);
+      clearTurnScopedQueuedInputs(handlers.setQueuedInputs);
+      handlers.onTurnFinished?.(event.turnId);
       break;
     case SessionEventType.TurnSteerQueued:
       applyTurnSteerQueuedEvent(payload, handlers.setQueuedInputs);
       break;
+    case SessionEventType.TurnSteerDeliveryChanged:
+      // guide 被 core 降级为 queue（turn 被中断 / 无安全注入点）：面板标签要跟着改，不能继续标「插话」。
+      applyTurnSteerDeliveryChangedEvent(payload, handlers.setQueuedInputs);
+      break;
     case SessionEventType.TurnSteerDrained:
-    case SessionEventType.TurnSteerDiscarded:
+      applyTurnSteerDrainedEvent(payload, handlers, copy);
       applyTurnSteerFinishedEvent(payload, handlers.setQueuedInputs);
+      break;
+    case SessionEventType.TurnSteerDiscarded:
+      applyTurnSteerDiscardedEvent(payload, handlers.setQueuedInputs);
       break;
     case SessionEventType.AssistantMessage:
       applyAssistantMessageEvent(payload, handlers.setMessages);
@@ -224,9 +259,33 @@ function applyTurnSteerQueuedEvent(
   const id = stringField(payload, "pendingInputId");
   const text = stringField(payload, "inputPreview") ?? stringField(payload, "input");
   if (!id || !text) return;
+  // 投递语义以事件为准（core 准入后的真实车道）；普通 Enter 排队不带该字段。
+  const delivery = deliveryField(payload);
 
   setQueuedInputs((current) =>
-    upsertQueuedInput(current, { id, text }, { preserveExistingText: true }),
+    upsertQueuedInput(
+      current,
+      { id, text, ...(delivery ? { delivery } : {}) },
+      { preserveExistingText: true },
+    ),
+  );
+}
+
+function deliveryField(payload: Record<string, unknown>): FollowupDelivery | undefined {
+  const delivery = stringField(payload, "delivery");
+  return delivery === "guide" || delivery === "queue" ? delivery : undefined;
+}
+
+function applyTurnSteerDeliveryChangedEvent(
+  payload: Record<string, unknown>,
+  setQueuedInputs?: React.Dispatch<React.SetStateAction<QueuedInput[]>>,
+): void {
+  if (!setQueuedInputs) return;
+  const id = stringField(payload, "pendingInputId");
+  // 契约里 admittedDelivery 恒为 "queue"（requestedDelivery 恒为 "guide"），仍按字段校验而不写死。
+  if (!id || stringField(payload, "admittedDelivery") !== "queue") return;
+  setQueuedInputs((current) =>
+    current.map((item) => (item.id === id ? { ...item, delivery: "queue" as const } : item)),
   );
 }
 
@@ -238,6 +297,70 @@ function applyTurnSteerFinishedEvent(
   setQueuedInputs((current) =>
     removeQueuedInputs(current, stringArrayField(payload, "pendingInputIds")),
   );
+}
+
+/**
+ * 回合结束只清掉属于该回合 steer 队列的面板项（retainNextTurnQueuedInputs）；
+ * 已进 runtime FIFO 的排队项即将作为下一回合启动，必须保留到 TurnStarted 回显。
+ */
+function clearTurnScopedQueuedInputs(
+  setQueuedInputs?: React.Dispatch<React.SetStateAction<QueuedInput[]>>,
+): void {
+  setQueuedInputs?.(retainNextTurnQueuedInputs);
+}
+
+/**
+ * `promoted`：core 把降级的 guide 改投 runtime FIFO（独立 CLI 无 v4 auto-drain），项仍在、
+ * 只是换成下一回合执行——保留并标记，不要像其他 discard 原因那样移除。
+ */
+function applyTurnSteerDiscardedEvent(
+  payload: Record<string, unknown>,
+  setQueuedInputs?: React.Dispatch<React.SetStateAction<QueuedInput[]>>,
+): void {
+  if (!setQueuedInputs) return;
+  const ids = stringArrayField(payload, "pendingInputIds");
+  if (stringField(payload, "reason") === "promoted") {
+    setQueuedInputs((current) =>
+      current.map((input) =>
+        ids.includes(input.id) ? { ...input, delivery: "queue" as const, nextTurn: true } : input,
+      ),
+    );
+    return;
+  }
+  applyTurnSteerFinishedEvent(payload, setQueuedInputs);
+}
+
+/**
+ * 被消费的排队/插话输入在注入模型时回显为 user 行（对齐 desktop v4 onTurnSteerDrained）。
+ * 修复原因：此前 drain 只从队列面板移除，transcript 看不到这条输入而模型却在回应它；
+ * 普通 Enter 排队的输入同样缺失，Ctrl+Enter 插话让问题显眼。
+ * 文本取 core 自带的 drainedInputs（不依赖内存队列状态），按 messageId 幂等；guide 带 guided 标记。
+ */
+function applyTurnSteerDrainedEvent(
+  payload: Record<string, unknown>,
+  handlers: SessionEventHandlers,
+  copy: TuiCopy,
+): void {
+  const rows: Message[] = [];
+  for (const raw of Array.isArray(payload.drainedInputs) ? payload.drainedInputs : []) {
+    const item = asRecord(raw);
+    const text = stringField(item, "text");
+    if (!text) continue;
+    const id = stringField(item, "messageId") ?? stringField(item, "pendingInputId");
+    rows.push({
+      content: redactSensitivePromptForTranscript(text),
+      ...(stringField(item, "delivery") === "guide" ? { guided: true } : {}),
+      ...(id ? { id } : {}),
+      role: "user",
+    });
+  }
+  if (rows.length === 0) return;
+  handlers.setMessages((current) => {
+    const seen = new Set(current.flatMap((message) => (message.id ? [message.id] : [])));
+    const additions = rows.filter((row) => !row.id || !seen.has(row.id));
+    return additions.length === 0 ? current : [...current, ...additions];
+  });
+  if (rows.some((row) => row.guided)) handlers.setStatus(copy.input.steeredMarker);
 }
 
 function stringArrayField(payload: Record<string, unknown>, key: string): string[] {
@@ -310,8 +433,16 @@ function applyModelCompleteEvent(
   if (nextUsage) {
     setUsage(nextUsage);
     if (nextUsage.inputTokens > 0) {
+      // 分母必须取 ModelComplete payload 里的 contextWindow(运行时从 Active Model
+      // 的 properties 填入,turn-model-step.ts executionContextWindow)。turn result
+      // 的 projection.contextWindow 是旧 reducer 的硬编码缺省 200000,会话启动没有
+      // 任何事件携带真实窗口,照抄它会让用户配置的 contextWindow(providerModelRules
+      // 如 800000)在侧栏永远不生效——2026-12-07 实测:compact 日志按 800000 触发,
+      // 侧栏却显示 x/200000。payload 字段缺失时保持现值,不合成缺省分母。
+      const contextWindow = contextWindowFromPayload(payload);
       setContextUsage((current) => ({
         ...current,
+        ...(contextWindow !== undefined ? { contextWindow } : {}),
         contextUsed: nextUsage.inputTokens,
       }));
     }

@@ -13,7 +13,9 @@ import { FileMentionPanel } from "./app-file-mention-panel.js";
 import type { FileMentionState } from "./app-file-mentions.js";
 import { EffortSuggestionPanel } from "./app-effort-suggestion-panel.js";
 import { InputPane, type PromptInputEditor } from "./app-input-pane.js";
+import { palette } from "./app-model.js";
 import { InputActiveStatus } from "./app-input-status.js";
+import { modelOptionValue, providerDisplayLabel } from "./app-model-ref.js";
 import { QueuedInputPanel } from "./app-queued-inputs.js";
 import { ModeSuggestionPanel } from "./app-mode-suggestion-panel.js";
 import { ModelSuggestionPanel } from "./app-model-suggestion-panel.js";
@@ -59,6 +61,8 @@ export function AppView(props: {
   contextUsage: ContextUsage;
   copy: ReturnType<typeof import("@zcode/i18n").getZCodeCopy>["tui"];
   copyCurrentSelection: () => boolean;
+  /** 选区复制瞬时通知(输入框上方一行);undefined 不渲染。 */
+  copyNotice?: string;
   draft: string;
   editorRef: React.MutableRefObject<PromptInputEditor | null>;
   effortOptions: readonly TuiEffortOption[];
@@ -125,6 +129,19 @@ export function AppView(props: {
   const queuedInputs = props.queuedInputs ?? [];
   const composerSelection = props.selection?.placement === "composer" ? props.selection : undefined;
   const actionSelection = props.selection && !composerSelection ? props.selection : undefined;
+  // provider 名与 desktop 对齐(见 providerDisplayLabel)。必须用完整清单
+  // options.modelOptions——props.modelOptions 是 /model 弹窗的过滤子集,
+  // 弹窗未激活时恒为空,查不到选中项。useMemo:AppView 随每个按键/流式 token
+  // 重渲染,线性扫描 + 逐项模板串分配不该重复执行。
+  const providerDisplay = React.useMemo(
+    () =>
+      providerDisplayLabel(
+        (props.options.modelOptions ?? []).find(
+          (option) => modelOptionValue(option) === props.model,
+        ),
+      ),
+    [props.model, props.options.modelOptions],
+  );
   const sidebar = props.sidebarLayout.visible
     ? h(Sidebar, {
         subagents: props.subagents,
@@ -143,6 +160,7 @@ export function AppView(props: {
         mcpStatus,
         mode: props.mode,
         model: props.model,
+        providerDisplay,
         modifiedFiles: props.modifiedFiles,
         networkRequests: props.networkRequests,
         onToggleSection: props.toggleSidebarSection,
@@ -208,6 +226,7 @@ export function AppView(props: {
               contentWidth: actionPanelContentWidth,
               contextUsage: props.contextUsage,
               copy: props.copy,
+              copyNotice: props.copyNotice,
               draft: props.draft,
               editorRef: props.editorRef,
               effortOptions: props.effortOptions,
@@ -221,6 +240,7 @@ export function AppView(props: {
               model: props.model,
               modelOptions: props.modelOptions,
               modelSelection: props.modelSelection,
+              providerDisplay,
               queuedInputs,
               selection: composerSelection,
               setDraftValue: readOnly ? () => {} : props.setDraftValue,
@@ -239,6 +259,7 @@ export function ComposerInputArea(props: {
   contentWidth: number;
   contextUsage: ContextUsage;
   copy: ReturnType<typeof import("@zcode/i18n").getZCodeCopy>["tui"];
+  copyNotice?: string;
   draft: string;
   editorRef: React.MutableRefObject<PromptInputEditor | null>;
   effortOptions: readonly TuiEffortOption[];
@@ -250,6 +271,7 @@ export function ComposerInputArea(props: {
   modeOptions: readonly TuiModeOption[];
   modeSelection?: ModeCommandSelectionState;
   model: string;
+  providerDisplay?: string;
   modelOptions: readonly NonNullable<TuiOptions["modelOptions"]>[number][];
   modelSelection?: ModelCommandSelectionState;
   queuedInputs: QueuedInput[];
@@ -260,6 +282,9 @@ export function ComposerInputArea(props: {
   submitValue: (value: string) => void;
   thoughtLevel: string;
 }): React.ReactElement {
+  // provider 名由 AppView 从完整清单(options.modelOptions)派生后经
+  // props.providerDisplay 传入;这里不再自查 props.modelOptions(那是 /model
+  // 弹窗的过滤子集,常态为空)。
   return h(
     React.Fragment,
     null,
@@ -315,6 +340,12 @@ export function ComposerInputArea(props: {
       copy: props.copy,
       inputs: props.queuedInputs,
     }),
+    props.copyNotice
+      ? h("text", {
+          key: "copy-notice",
+          style: { fg: palette.accent, height: 1, width: "100%" },
+        }, props.copyNotice)
+      : null,
     h(InputPane, {
       busy: props.busy,
       contentWidth: props.contentWidth,
@@ -325,6 +356,7 @@ export function ComposerInputArea(props: {
       model: props.model,
       onInput: props.setDraftValue,
       onSubmit: props.submitValue,
+      providerDisplay: props.providerDisplay,
       resetCursorToEndVersion: props.inputCursorToEndVersion,
       thoughtLevel: props.thoughtLevel,
       value: props.draft,

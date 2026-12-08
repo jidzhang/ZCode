@@ -3,6 +3,7 @@ import { clampIndex } from "./app-input.js";
 import { modelOptionValue } from "./app-model-ref.js";
 import type {
   EffortCommandSelectionState,
+  FollowupDelivery,
   ModeCommandSelectionState,
   ModelCommandSelectionState,
   SlashCommand,
@@ -72,6 +73,21 @@ export function shouldHandleInputHistoryNavigation({
 
 export function isModeSwitchKey(key: KeyEvent): boolean {
   return key.name === "tab" && key.shift;
+}
+
+/**
+ * busy 插话键位判定（Ctrl+Enter），导出为纯函数以便直接测试。
+ * 只认 ctrl + return/linefeed（双键名对齐 PROMPT_TEXTAREA_KEY_BINDINGS 的约定）；
+ * shift 是换行、meta/alt 跨终端上报不齐，一律不认。全局 hook 必须先于 textarea
+ * 消费该组合（OpenTUI InternalKeyHandler 保证）：textarea 绑定表按修饰键精确匹配，
+ * ctrl+return 无绑定会被它直接丢弃（既不提交也不换行）；opentui 0.2.15 SubmitEvent
+ * 为空接口，textarea onSubmit 也拿不到修饰键，所以插话提交不走 textarea 路径
+ * （specs/tui-busy-steer-modifier.md）。
+ */
+export function steerSubmitDeliveryFor({ key }: { key: KeyEvent }): FollowupDelivery | undefined {
+  if (!key.ctrl || key.meta) return undefined;
+  if (key.name === "return" || key.name === "linefeed") return "guide";
+  return undefined;
 }
 
 /**

@@ -1,7 +1,7 @@
 import type { CollaborationMode, ModelUsageSummary, TodoItem, TurnId } from "@zcode/contracts";
 import { getZCodeCopy } from "@zcode/i18n";
 import React from "react";
-import { validContextUsage } from "./app-event-data.js";
+import { mergeProjectionContextUsage } from "./app-event-data.js";
 import type {
   CacheStats,
   ContextUsage,
@@ -11,6 +11,7 @@ import type {
   QueuedInput,
   SelectionState,
 } from "./app-model.js";
+import { retainNextTurnQueuedInputs } from "./app-queued-inputs.js";
 import { appendAgentResult } from "./app-submit.js";
 import { createSelectionState } from "./app-selection-state.js";
 import type { TuiOptions, TuiSubmitPromptResult } from "./types.js";
@@ -71,10 +72,13 @@ export function useTuiApplyResult(input: TuiApplyResultInput) {
       if (result.turnId) input.setActiveTurnId(result.turnId as TurnId);
       if (result.usage) input.setUsage(result.usage);
       if (result.projection) {
-        input.setContextUsage((current) => ({
-          ...current,
-          ...validContextUsage(result.projection ?? {}),
-        }));
+        // mergeProjectionContextUsage 只采信投影的 contextUsed:projection.contextWindow
+        // 是旧 reducer 的硬编码缺省 200000,不是模型真值;真实窗口由 SessionCreated/
+        // ModelComplete payload 携带。照抄会在每轮结果落地时把 ModelComplete 刚写入
+        // 的正确分母覆写回 200000(2026-12-07 实测,依据见 mergeProjectionContextUsage)。
+        input.setContextUsage((current) =>
+          mergeProjectionContextUsage(current, result.projection ?? {}),
+        );
       }
       if (result.resetSessionProjection) {
         input.setUsage(undefined);
@@ -87,7 +91,8 @@ export function useTuiApplyResult(input: TuiApplyResultInput) {
       }
 
       input.setSelection(createSelectionState(result.selection));
-      input.setQueuedInputs([]);
+      // runtime FIFO 排队项要等下一回合启动，不能随本次 turn result 一起清掉。
+      input.setQueuedInputs(retainNextTurnQueuedInputs);
       const activeLoginRequired = result.loginRequired ?? input.fallback.loginRequired;
       input.setStatus(
         result.selection

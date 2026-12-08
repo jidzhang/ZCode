@@ -4,7 +4,7 @@ import { existsSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 
 import { mkdir, readFile, rename, unlink, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
-import type { RuntimeConfigPatch, UiLocale } from "@zcode/contracts";
+import type { RuntimeConfigPatch, UiLocale, UiSidebarPreference } from "@zcode/contracts";
 import { z } from "zod";
 import { withFileLock } from "@zcode/shared/node";
 import {
@@ -33,6 +33,11 @@ export interface LoadedConfig {
 
 export interface UiLocalePatchResult {
   locale: UiLocale;
+  path: string;
+}
+
+export interface UiSidebarPreferencePatchResult {
+  preference: UiSidebarPreference;
   path: string;
 }
 
@@ -254,11 +259,32 @@ export async function updateUiLocaleInFileConfig(
   const resolvedPath = resolvePath(filePath);
   return withFileLock(resolvedPath, async () => {
     const parsed = await readJsonConfigFileOrEmpty(resolvedPath);
-    const next = patchUiLocale(parsed, locale);
+    const next = patchUiField(parsed, "locale", locale);
 
     await atomicWriteJson(resolvedPath, next);
     return {
       locale,
+      path: resolvedPath,
+    };
+  });
+}
+
+/**
+ * Patch only the TUI sidebar preference in a JSON config file.
+ * 与 updateUiLocaleInFileConfig 同一套文件锁 + 原子写模式。
+ */
+export async function updateUiSidebarPreferenceInFileConfig(
+  filePath: string,
+  preference: UiSidebarPreference,
+): Promise<UiSidebarPreferencePatchResult> {
+  const resolvedPath = resolvePath(filePath);
+  return withFileLock(resolvedPath, async () => {
+    const parsed = await readJsonConfigFileOrEmpty(resolvedPath);
+    const next = patchUiField(parsed, "sidebar", preference);
+
+    await atomicWriteJson(resolvedPath, next);
+    return {
+      preference,
       path: resolvedPath,
     };
   });
@@ -561,14 +587,19 @@ async function readJsonConfigFileOrEmpty(filePath: string): Promise<Record<strin
   }
 }
 
-function patchUiLocale(parsed: Record<string, unknown>, locale: UiLocale): Record<string, unknown> {
+/** ui 层单字段补丁的唯一定义:保留 ui 其余键(locale/sidebar 互不抹除)。 */
+function patchUiField(
+  parsed: Record<string, unknown>,
+  field: "locale" | "sidebar",
+  value: unknown,
+): Record<string, unknown> {
   const currentUi = isRecord(parsed.ui) ? parsed.ui : {};
 
   return {
     ...parsed,
     ui: {
       ...currentUi,
-      locale,
+      [field]: value,
     },
   };
 }

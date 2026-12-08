@@ -19,6 +19,7 @@ function modelOption(
   modelId: string,
   label: string,
   disabledReason?: string,
+  providerLabel?: string,
 ): TuiModelOption {
   return {
     ref: { providerId, modelId },
@@ -34,11 +35,13 @@ function modelOption(
       outputFormat: { supportsText: true },
     },
     ...(disabledReason ? { disabledReason } : {}),
+    // provider 名上屏与 desktop 一致:providerName 存在显示名字,缺失回退 id。
+    ...(providerLabel ? { providerLabel } : {}),
   };
 }
 
 const models: TuiModelOption[] = [
-  modelOption("openai", "gpt-main", "gpt-main"),
+  modelOption("openai", "gpt-main", "gpt-main", undefined, "OpenAI 官方"),
   modelOption("openai", "gpt-lite", "gpt-lite", "no plan"),
   modelOption("anthropic", "claude-sonnet-4", "Sonnet"),
 ];
@@ -103,7 +106,7 @@ test("renders model suggestions with model names first and muted right providers
       "  ",
       "gpt-main",
       "  current",
-      "openai",
+      "OpenAI 官方",
       "> ",
       "gpt-lite",
       "  no plan",

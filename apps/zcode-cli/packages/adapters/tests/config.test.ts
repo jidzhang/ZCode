@@ -6,6 +6,7 @@ import {
   createConfigWithPluginMigrations,
   resolveWorkspaceStorageDir,
   updateUiLocaleInFileConfig,
+  updateUiSidebarPreferenceInFileConfig,
 } from "../src/config/index.js";
 import { parseEnvConfig } from "../src/config/env-config.adapter.js";
 import {
@@ -1205,6 +1206,134 @@ describe("config adapters", () => {
       });
     } finally {
       await rm(dir, { force: true, recursive: true });
+    }
+  });
+
+  it("patches UI sidebar preference without dropping sibling config", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "zcode-config-"));
+    const path = join(dir, "config.json");
+
+    try {
+      await writeFile(
+        path,
+        JSON.stringify({
+          model: {
+            main: "openai/gpt-5.1",
+          },
+          ui: {
+            density: "compact",
+            locale: "zh-CN",
+          },
+        }),
+      );
+
+      const result = await updateUiSidebarPreferenceInFileConfig(path, "hidden");
+      const written = JSON.parse(await readFile(path, "utf-8"));
+
+      expect(result).toEqual({
+        preference: "hidden",
+        path,
+      });
+      expect(written).toMatchObject({
+        model: {
+          main: "openai/gpt-5.1",
+        },
+        ui: {
+          density: "compact",
+          locale: "zh-CN",
+          sidebar: "hidden",
+        },
+      });
+    } finally {
+      await rm(dir, { force: true, recursive: true });
+    }
+  });
+
+  it("creates config files when patching UI sidebar preference", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "zcode-config-"));
+    const path = join(dir, "nested", "config.json");
+
+    try {
+      await updateUiSidebarPreferenceInFileConfig(path, "auto");
+      const written = JSON.parse(await readFile(path, "utf-8"));
+
+      expect(written).toEqual({
+        ui: {
+          sidebar: "auto",
+        },
+      });
+    } finally {
+      await rm(dir, { force: true, recursive: true });
+    }
+  });
+
+  it("loads the UI sidebar preference back after patching", async () => {
+    // 回归:uiSchema 未声明 sidebar 时 zod 剥离该键,写盘成功但读回恒为
+    // auto——TUI 侧栏重启即复活。此处锁住读写对称。
+    const dir = await mkdtemp(join(tmpdir(), "zcode-config-"));
+    const path = join(dir, "config.json");
+
+    try {
+      await updateUiSidebarPreferenceInFileConfig(path, "hidden");
+      const loaded = loadFileConfig(path);
+
+      expect(loaded.config.ui?.sidebar).toBe("hidden");
+    } finally {
+      await rm(dir, { force: true, recursive: true });
+    }
+  });
+
+  it("surfaces the UI sidebar preference through the merged config result", async () => {
+    // 回归:ConfigStore.merge 只登记 locale/theme、getAll 白名单装配 ui 时,
+    // configResult.config.ui 丢 sidebar——文件有值但启动读取恒 auto。
+    const root = await mkdtemp(join(tmpdir(), "zcode-config-"));
+    const userPath = join(root, ".zcode", "cli", "config.json");
+
+    try {
+      vi.stubEnv("HOME", root);
+      vi.stubEnv("USERPROFILE", root);
+      await mkdir(join(userPath, ".."), { recursive: true });
+      await writeFile(userPath, JSON.stringify({ ui: { sidebar: "hidden" } }));
+
+      const result = createConfig({ env: {}, userConfigPath: userPath, workingDirectory: root });
+
+      expect(result.config.ui?.sidebar).toBe("hidden");
+    } finally {
+      vi.unstubAllEnvs();
+      await rm(root, { force: true, recursive: true });
+    }
+  });
+
+  it("merges CLI ui overrides per field instead of replacing the user ui layer", async () => {
+    // 回归:mergeConfigs 的 Object.assign 会用高层 ui 对象整体覆盖 result.ui,
+    // CLI 的 uiLocale 覆盖只带 {locale},会把用户层 theme/sidebar 一起抹掉。
+    const root = await mkdtemp(join(tmpdir(), "zcode-config-"));
+    const userPath = join(root, ".zcode", "cli", "config.json");
+
+    try {
+      vi.stubEnv("HOME", root);
+      vi.stubEnv("USERPROFILE", root);
+      await mkdir(join(userPath, ".."), { recursive: true });
+      await writeFile(
+        userPath,
+        JSON.stringify({ ui: { theme: "dark", sidebar: "hidden", locale: "en-US" } }),
+      );
+
+      const result = createConfig({
+        env: {},
+        userConfigPath: userPath,
+        workingDirectory: root,
+        cliOverrides: { ui: { locale: "zh-CN" } },
+      });
+
+      expect(result.config.ui).toMatchObject({
+        theme: "dark",
+        sidebar: "hidden",
+        locale: "zh-CN",
+      });
+    } finally {
+      vi.unstubAllEnvs();
+      await rm(root, { force: true, recursive: true });
     }
   });
 

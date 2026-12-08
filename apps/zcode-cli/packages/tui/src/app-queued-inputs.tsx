@@ -19,6 +19,20 @@ const QUEUED_INPUT_INDEX_WIDTH = 4;
 const QUEUED_INPUT_FALLBACK_CONTENT_WIDTH = 80;
 const QUEUED_INPUT_MIN_CONTENT_WIDTH = 12;
 
+/**
+ * 面板提示按组成区分（导出为纯函数以便直接测试）：
+ * - 全部 guide：下一步开始时插话进当前回合；
+ * - 全部 queue：本轮结束后作为新回合发送；
+ * - 混合：两者都说明。
+ * 修复原因：原提示「下一次工具调用后提交」对两种投递都不准，用户无法从面板判断插话何时生效。
+ */
+export function queuedSubmitHintFor(inputs: readonly QueuedInput[], copy: TuiCopy): string {
+  const guideCount = inputs.filter((input) => input.delivery === "guide").length;
+  if (guideCount === 0) return copy.input.queuedSubmitHint;
+  if (guideCount === inputs.length) return copy.input.queuedSteerHint;
+  return copy.input.queuedMixedHint;
+}
+
 export function QueuedInputPanel({
   contentWidth,
   copy = DEFAULT_TUI_COPY,
@@ -50,10 +64,11 @@ export function QueuedInputPanel({
         width: "100%",
       },
     },
-    h("text", { key: "hint", style: { fg: palette.muted } }, copy.input.queuedSubmitHint),
+    h("text", { key: "hint", style: { fg: palette.muted } }, queuedSubmitHintFor(inputs, copy)),
     ...visible.map((input, index) =>
       h(QueuedInputRow, {
         contentWidth: rowContentWidth,
+        copy,
         input,
         key: input.id,
         position: index + 1,
@@ -68,18 +83,28 @@ export function QueuedInputPanel({
 export function upsertQueuedInput(
   current: QueuedInput[],
   input: QueuedInput,
-  options: { preserveExistingText?: boolean } = {},
+  options: { preserveExistingDelivery?: boolean; preserveExistingText?: boolean } = {},
 ): QueuedInput[] {
   const existingIndex = current.findIndex((item) => item.id === input.id);
   if (existingIndex === -1) return [...current, input];
 
   const existing = current[existingIndex]!;
-  const nextInput = {
+  const delivery =
+    options.preserveExistingDelivery && existing.delivery ? existing.delivery : input.delivery;
+  const nextInput: QueuedInput = {
     ...existing,
     ...input,
     text: options.preserveExistingText && existing.text ? existing.text : input.text,
   };
-  if (existing.id === nextInput.id && existing.text === nextInput.text) return current;
+  // 不留 undefined 键：既有调用方与测试按 { id, text } 形状比较。
+  if (delivery) nextInput.delivery = delivery;
+  else delete nextInput.delivery;
+  if (
+    existing.id === nextInput.id &&
+    existing.text === nextInput.text &&
+    existing.delivery === nextInput.delivery
+  )
+    return current;
 
   return [
     ...current.slice(0, existingIndex),
@@ -92,6 +117,15 @@ export function removeQueuedInputs(current: QueuedInput[], ids: readonly string[
   if (ids.length === 0) return current;
   const idsToRemove = new Set(ids);
   return current.filter((input) => !idsToRemove.has(input.id));
+}
+
+/**
+ * 回合结束只清掉属于该回合 steer 队列的面板项；已进 runtime FIFO 的排队项（nextTurn）
+ * 即将作为下一回合启动，必须保留到 TurnStarted 回显。本地 turn result 与事件路径共用。
+ */
+export function retainNextTurnQueuedInputs(current: QueuedInput[]): QueuedInput[] {
+  const kept = current.filter((input) => input.nextTurn === true);
+  return kept.length === current.length ? current : kept;
 }
 
 function queuedInputPanelHeight(inputCount: number): number {
@@ -107,18 +141,23 @@ function queuedInputPanelHeight(inputCount: number): number {
 
 function QueuedInputRow({
   contentWidth,
+  copy,
   input,
   position,
 }: {
   contentWidth: number;
+  copy: TuiCopy;
   input: QueuedInput;
   position: number;
 }): React.ReactElement {
   const indexLabel = `${position}.`;
+  // guide 行在序号后加固定宽度「插话」列，queue 行留空同宽，保证文本列对齐。
+  const tagWidth = displayWidth(copy.input.queuedSteerTag) + 1;
   const textWidth = Math.max(
     QUEUED_INPUT_MIN_CONTENT_WIDTH,
-    contentWidth - QUEUED_INPUT_INDEX_WIDTH,
+    contentWidth - QUEUED_INPUT_INDEX_WIDTH - tagWidth,
   );
+  const text = truncateDisplay(input.text, textWidth);
 
   return h(
     "box",
@@ -145,15 +184,31 @@ function QueuedInputRow({
       "text",
       {
         style: {
+          fg: input.delivery === "guide" ? palette.accent : palette.muted,
+          flexShrink: 0,
+          width: tagWidth,
+        },
+      },
+      // 按显示宽度补空格（padEnd 按 UTF-16 单元计，CJK 会补多）。
+      padDisplayWidth(input.delivery === "guide" ? copy.input.queuedSteerTag : "", tagWidth),
+    ),
+    h(
+      "text",
+      {
+        style: {
           fg: palette.text,
           flexShrink: 1,
           minWidth: 1,
-          width: displayWidth(truncateDisplay(input.text, textWidth)),
+          width: displayWidth(text),
         },
       },
-      truncateDisplay(input.text, textWidth),
+      text,
     ),
   );
+}
+
+function padDisplayWidth(value: string, width: number): string {
+  return value + " ".repeat(Math.max(0, width - displayWidth(value)));
 }
 
 function normalizeQueuedInputContentWidth(contentWidth?: number): number {

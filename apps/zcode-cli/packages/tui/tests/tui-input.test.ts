@@ -4,6 +4,7 @@ import React, { act } from "react";
 import { testRender } from "@mbears/opentui-react/test-utils";
 import { getZCodeCopy } from "@zcode/i18n";
 import { shouldHandleInputHistoryNavigation } from "../src/app-keyboard.js";
+import { QueuedInputPanel, queuedSubmitHintFor, upsertQueuedInput } from "../src/app-queued-inputs.js";
 import {
   InputPane,
   INPUT_PANE_MAX_HEIGHT,
@@ -66,7 +67,10 @@ test("uses localized prompt title and placeholder copy", () => {
   assert.equal(inputPanePlaceholder(copy, false), "输入提示词");
   assert.equal(inputPanePlaceholder(copy, true), "输入内容会排队");
   assert.equal(copy.input.queuedTitle(2), " 队列（2） ");
-  assert.equal(copy.input.queuedSubmitHint, "下一次工具调用后提交。");
+  assert.equal(copy.input.queuedSubmitHint, "本轮结束后发送。");
+  assert.equal(copy.input.queuedSteerHint, "下一步开始时插话进当前回合。");
+  assert.equal(copy.input.queuedMixedHint, "插话项在下一步生效，其余本轮结束后发送。");
+  assert.equal(copy.input.queuedSteerTag, "插话");
   assert.equal(copy.input.queuedMore(3), "还有 3 条排队中");
   assert.equal(copy.input.activeStatusHint, "esc to interrupt");
 });
@@ -385,3 +389,60 @@ function collectTextNodes(node: unknown): Array<{ style?: unknown; text: string 
       : [];
   return [...current, ...collectTextNodes(children)];
 }
+
+test("queued panel hint reflects delivery composition", () => {
+  const copy = getZCodeCopy("zh-CN").tui;
+  const queue = { id: "q", text: "plain" };
+  const guide = { delivery: "guide" as const, id: "g", text: "steer" };
+
+  assert.equal(queuedSubmitHintFor([queue], copy), "本轮结束后发送。");
+  assert.equal(queuedSubmitHintFor([guide], copy), "下一步开始时插话进当前回合。");
+  assert.equal(queuedSubmitHintFor([guide, queue], copy), "插话项在下一步生效，其余本轮结束后发送。");
+  // 事件未带 delivery 字段（普通 Enter 排队）按 queue 处理。
+  assert.equal(queuedSubmitHintFor([{ id: "q", text: "plain" }], copy), "本轮结束后发送。");
+});
+
+test("queued panel tags guide rows and keeps queue rows untagged", () => {
+  const copy = getZCodeCopy("zh-CN").tui;
+  const panel = QueuedInputPanel({
+    contentWidth: 80,
+    copy,
+    inputs: [
+      { id: "g", delivery: "guide", text: "先停下" },
+      { id: "q", text: "排队的那条" },
+    ],
+  });
+  assert.ok(panel);
+  // 行组件是函数组件：直接调用取到其元素树，再收集文本节点。
+  const rows = (panel.props?.children as Array<{ type: unknown; props?: unknown } | null>)
+    .slice(1)
+    .filter((row): row is { type: unknown; props?: unknown } => row !== null);
+  const rowTrees = rows.map((row) => (row.type as (props: unknown) => unknown)(row.props));
+  const texts = [
+    ...collectTextNodes(panel.props?.children),
+    ...rowTrees.flatMap((tree) => collectTextNodes(tree)),
+  ].map((node) => node.text);
+  assert.equal(texts[0], "插话项在下一步生效，其余本轮结束后发送。");
+  // 序号列之后是固定宽度的标签列（显示宽度 5）：guide 行「插话 」，queue 行同宽空白。
+  assert.equal(texts[1], "1.  ");
+  assert.equal(texts[2], "插话 ");
+  assert.equal(texts[3], "先停下");
+  assert.equal(texts[4], "2.  ");
+  assert.equal(texts[5], "     ");
+  assert.equal(texts[6], "排队的那条");
+});
+
+test("upsertQueuedInput keeps the event's authoritative delivery over the receipt intent", () => {
+  const fromEvent = [{ delivery: "queue" as const, id: "p", text: "x" }];
+  const receipt = upsertQueuedInput(fromEvent, { delivery: "guide", id: "p", text: "x" }, {
+    preserveExistingDelivery: true,
+  });
+  assert.deepEqual(receipt, [{ delivery: "queue", id: "p", text: "x" }]);
+  // 事件后到：权威值覆盖意图。
+  assert.deepEqual(
+    upsertQueuedInput([{ delivery: "guide", id: "p", text: "x" }], { delivery: "queue", id: "p", text: "x" }),
+    [{ delivery: "queue", id: "p", text: "x" }],
+  );
+  // 普通排队不留 undefined 键。
+  assert.deepEqual(upsertQueuedInput([], { id: "p", text: "x" }), [{ id: "p", text: "x" }]);
+});

@@ -217,6 +217,8 @@ export interface AgentRuntimeInternal
   activeTurnStartReservation?: ActiveTurnStartReservation;
   pendingInputSequence: number;
   pendingInputReservations: Map<string, string>;
+  /** 以 busyQueue=runtime_fifo 接纳的 guide；降级时不进无人提升的 queue 车道，转 runtime FIFO。 */
+  runtimeFifoFallbackInputIds: Set<string>;
   pendingInputEditLocks: Map<string, PendingInputEditLock>;
   permissionFullAccessPending?: boolean;
   pendingInputDrains?: number;

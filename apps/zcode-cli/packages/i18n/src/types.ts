@@ -35,7 +35,14 @@ export interface TuiCopy {
     busyPlaceholder: string;
     placeholder: string;
     queuedMore(count: number): string;
+    /** 全部为普通排队时的面板提示：queue 投递在本轮结束后才作为新回合发送。 */
     queuedSubmitHint: string;
+    queuedSteerHint: string;
+    queuedMixedHint: string;
+    /** 队列面板里 guide（插话）项的短标签；全 guide / 混合时的面板提示见 queuedSteerHint / queuedMixedHint。 */
+    queuedSteerTag: string;
+    /** Ctrl+Enter 插话（guide）注入当前轮后，回显 user 行上方的标记；文案对齐 desktop。 */
+    steeredMarker: string;
     queuedTitle(count: number): string;
     title: string;
     noHistorySource: string;

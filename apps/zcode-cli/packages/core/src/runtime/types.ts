@@ -607,6 +607,13 @@ export type PromptAdmissionOptions = ExecuteTurnOptions & {
   expectedTurnId?: TurnId;
   /** busy 时的产品队列语义；附件或不可 steer 时由 Core 回退 queue。 */
   queueDelivery?: "guide" | "queue";
+  /**
+   * busy 且未指定 queueDelivery（或 guide 无法内联）时的去向：
+   * - `steer_queue`（缺省）：pending 队列，由桌面端 v4 auto-drain 在回合结束后提升；
+   * - `runtime_fifo`：core runtime command FIFO，当前回合结束后作为新回合串行执行。
+   * 独立 CLI（TUI）没有 v4 消费者，必须用 runtime_fifo，否则排队输入永远无人提升。
+   */
+  busyQueue?: "steer_queue" | "runtime_fifo";
   /** 强制进入 FIFO；用于携带只能在未来独立 turn 安装的临时运行模型。 */
   requireQueue?: boolean;
   /** queue promotion 等内部调用要求 admission 必须 idle，否则直接拒绝。 */

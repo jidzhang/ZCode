@@ -10,7 +10,7 @@ import { useFileMentionController } from "./app-file-mentions.js";
 import { useTuiKeyboardControls } from "./app-keyboard.js";
 import { useTuiModeSwitcher } from "./app-mode.js";
 import { createTuiPermissionRequester } from "./app-permission.js";
-import { appendAgentResult } from "./app-submit.js";
+import { appendAgentResult, redactSensitivePromptForTranscript } from "./app-submit.js";
 import { useSubmitValue } from "./app-submit-controller.js";
 import { filterSlashCommands, reconcileSlashSelection } from "./app-input.js";
 import { useEffortCommandController } from "./app-effort-command.js";
@@ -33,6 +33,7 @@ import type {
   SlashSelectionState,
 } from "./app-model.js";
 import { useTuiThemeSync } from "./app-theme-sync.js";
+import type { TurnStartedFact } from "./app-events.js";
 import { useSessionEventApplier } from "./app-session-event-handler.js";
 import { useTuiWorkflowRuns } from "./app-workflow-controller.js";
 import { useTuiApplyResult } from "./app-result.js";
@@ -68,7 +69,12 @@ export function TuiApp({
   );
   const [draft, setDraftState] = useState("");
   const [, setDraftAttachmentsState] = useState<DraftAttachment[]>([]);
-  const [busy, setBusy] = useState(false);
+  // busy 的事实来源是 core：本地提交窗口（submitIdleTurn 置位）∪ core 有非 controlOnly 的活动回合。
+  // 修复原因：此前只看本地提交，FIFO 排队项 / 后台通知自行启动的回合 TUI 显示空闲，
+  // Enter 会走空闲路径、Esc 找不到控制器（specs/tui-busy-steer-modifier.md 规则 10）。
+  const [submitting, setBusy] = useState(false);
+  const [coreTurnId, setCoreTurnId] = useState<TurnId | undefined>();
+  const busy = submitting || coreTurnId !== undefined;
   const [mode, setMode] = useState(initialResult?.mode ?? options.initialMode ?? "build");
   const [model, setModel] = useState(initialResult?.model ?? options.initialModel ?? "unknown");
   const [thoughtLevel, setThoughtLevel] = useState(
@@ -140,6 +146,10 @@ export function TuiApp({
   const subagents = useSubagents(options);
 
   const abortControllerRef = useRef<AbortController | undefined>(undefined);
+  // runtime FIFO 排队项的 AbortController（pendingInputId → controller）：启动时交接给 abortControllerRef，
+  // 让 Esc 中止的是这条排队回合而不是早已结束的上一回合。
+  const queuedTurnControllersRef = useRef(new Map<string, AbortController>());
+  const activeQueuedTurnControllerRef = useRef<AbortController | undefined>(undefined);
   const draftRef = useRef("");
   const draftAttachmentsRef = useRef<DraftAttachment[]>([]);
   const inputEditorRef = useRef<PromptInputEditor | null>(null);
@@ -232,6 +242,43 @@ export function TuiApp({
     workspaceDirectory: options.workspaceDirectory,
   });
 
+  const registerQueuedTurnController = useCallback(
+    (pendingInputId: string, controller: AbortController) => {
+      queuedTurnControllersRef.current.set(pendingInputId, controller);
+    },
+    [],
+  );
+
+  const handleTurnStarted = useCallback((turn: TurnStartedFact) => {
+    if (!turn.controlOnly && turn.turnId !== undefined) setCoreTurnId(turn.turnId);
+    if (!turn.inputId) return;
+    const controller = queuedTurnControllersRef.current.get(turn.inputId);
+    // 不是 FIFO 排队项（普通提交 / 后台通知）：没有待交接的控制器，也不需要回显。
+    if (!controller) return;
+    queuedTurnControllersRef.current.delete(turn.inputId);
+    abortControllerRef.current = controller;
+    activeQueuedTurnControllerRef.current = controller;
+    setQueuedInputs((current) => current.filter((input) => input.id !== turn.inputId));
+    const text = redactSensitivePromptForTranscript(turn.input);
+    if (text) {
+      setMessages((current) => [
+        ...current,
+        { content: text, role: "user", ...(turn.messageId ? { id: turn.messageId } : {}) },
+      ]);
+    }
+  }, []);
+
+  const handleTurnFinished = useCallback((turnId: TurnId | undefined) => {
+    setCoreTurnId((current) => (current === turnId ? undefined : current));
+    if (
+      activeQueuedTurnControllerRef.current &&
+      abortControllerRef.current === activeQueuedTurnControllerRef.current
+    ) {
+      abortControllerRef.current = undefined;
+    }
+    activeQueuedTurnControllerRef.current = undefined;
+  }, []);
+
   const applySessionEvent = useSessionEventApplier({
     subscribeSessionEvents: options.subscribeSessionEvents,
     observeSessionEvent: subagents.onEvent,
@@ -252,6 +299,8 @@ export function TuiApp({
     setStatus,
     setTodos,
     setUsage,
+    onTurnFinished: handleTurnFinished,
+    onTurnStarted: handleTurnStarted,
     setWorkflowMirror: workflowRuns.setMirror,
     assistantMessageIdsByToolCallId: assistantMessageIdsByToolCallIdRef.current,
     modifiedFileToolCallIds: modifiedFileToolCallIdsRef.current,
@@ -296,6 +345,7 @@ export function TuiApp({
     emptyPromptStatus: copy.tui.input.typePrompt,
     messageInsertIndex: messages.length,
     options,
+    registerQueuedTurnController,
     resolveSubmittedText,
     resolveSubmittedModel: (value) => modelCommand.selectedOption(value)?.ref,
     setBusy,
@@ -416,6 +466,7 @@ export function TuiApp({
     handleFileMentionKey: fileMentions.handleKey,
     onExit,
     pasteClipboardImage,
+    promptEditorRef: inputEditorRef,
     recallNextInput,
     recallPreviousInput,
     draftValue: draft,

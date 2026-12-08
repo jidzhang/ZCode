@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createSessionId } from "@zcode/contracts";
+import { createSessionId, SessionEventType } from "@zcode/contracts";
 import { AgentRuntime } from "../src/runtime.js";
 import { createTestSessionEventStore } from "./test-event-store.js";
 import { createTestModelFactory } from "./test-runtime-model.js";
@@ -290,5 +290,122 @@ it("renders a human guide through real admission and keeps the ongoing turn", as
     role: "user",
     content:
       "<system-reminder>\nThe user sent a new message while you were working:\nshort B\n\nThis is how ZCode surfaces messages the user sends mid-turn — within the running turn, often alongside the next tool result, rather than as a separate conversation turn. Address the message above as you continue this turn.\n</system-reminder>",
+  });
+});
+
+describe("AgentRuntime prompt admission with busyQueue=runtime_fifo (standalone CLI / TUI)", () => {
+  it("runs a plain busy input as the next turn after the current turn instead of parking it in the steer queue", async () => {
+    const gate = deferred<void>();
+    let modelCalls = 0;
+    const requests: unknown[] = [];
+    const collectedEvents: Array<{ type: string; payload: unknown }> = [];
+    const runtime = createRuntime("prompt-admission-runtime-fifo", async (request) => {
+      modelCalls += 1;
+      requests.push(request);
+      if (modelCalls === 1) await gate.promise;
+      return {
+        finishReason: "stop",
+        text: "done",
+        usage: { inputTokens: 1, outputTokens: 1, totalTokens: 2 },
+      };
+    });
+    runtime.subscribeEvents({ onSessionEvent: (event) => void collectedEvents.push(event) });
+    const first = await runtime.admitPrompt("first");
+    for (let attempt = 0; attempt < 100 && !runtime.getActiveTurnInfo(); attempt += 1) {
+      await new Promise((resolve) => setImmediate(resolve));
+    }
+    expect(runtime.getActiveTurnInfo()).toBeDefined();
+
+    // TUI 普通 Enter 的形状：delivery auto、无 queueDelivery、busyQueue=runtime_fifo。
+    const second = await runtime.admitPrompt("second (TUI plain Enter)", undefined, {
+      ...admissionOptions("fifo-second"),
+      busyQueue: "runtime_fifo",
+      delivery: "auto",
+    });
+    expect(second.kind).toBe("queued");
+    if (second.kind !== "queued") throw new Error("expected queued receipt");
+    expect((await runtime.getProjection()).pendingSteerInputs).toEqual([]);
+
+    gate.resolve(undefined);
+    if (first.kind === "started") await first.completion;
+    for (let attempt = 0; attempt < 100 && modelCalls < 2; attempt += 1) {
+      await new Promise((resolve) => setImmediate(resolve));
+    }
+    for (let attempt = 0; attempt < 20 && runtime.getActiveTurnInfo(); attempt += 1) {
+      await new Promise((resolve) => setImmediate(resolve));
+    }
+
+    // Bug 回归：此前排队项进 pending 队列后无人提升，回合结束即丢失（modelCalls 停在 1）。
+    expect(modelCalls).toBe(2);
+    const secondRequest = requests[1] as { messages: Array<{ role: string; content: unknown }> };
+    expect(
+      secondRequest.messages.some(
+        (message) =>
+          message.role === "user" &&
+          typeof message.content === "string" &&
+          message.content.includes("second (TUI plain Enter)"),
+      ),
+    ).toBe(true);
+    expect((await runtime.getProjection()).pendingSteerInputs).toEqual([]);
+
+    // TurnStarted.inputId 与回执 pendingInputId 一致：TUI 据此回显并交接 Esc 控制器。
+    const started = collectedEvents.filter((event) => event.type === SessionEventType.TurnStarted);
+    expect(started.map((event) => (event.payload as { inputId?: string }).inputId)).toEqual([
+      undefined,
+      second.pendingInputId,
+    ]);
+  });
+
+  it("moves a downgraded guide (turn interrupted) into the runtime fifo so it still runs next", async () => {
+    const entered = deferred<void>();
+    const release = deferred<void>();
+    const abort = new AbortController();
+    let modelCalls = 0;
+    const requests: unknown[] = [];
+    const runtime = createRuntime("prompt-admission-runtime-fifo-guide", async (request) => {
+      modelCalls += 1;
+      requests.push(request);
+      if (modelCalls === 1) {
+        entered.resolve();
+        await release.promise;
+      }
+      return {
+        finishReason: "stop",
+        text: "done",
+        usage: { inputTokens: 1, outputTokens: 1, totalTokens: 2 },
+      };
+    });
+    const first = await runtime.admitPrompt("task A", undefined, { abortSignal: abort.signal });
+    await entered.promise;
+    const guide = await runtime.admitPrompt("guide B", undefined, {
+      busyQueue: "runtime_fifo",
+      queueDelivery: "guide",
+    });
+    expect(guide.kind).toBe("queued");
+    if (guide.kind !== "queued") throw new Error("expected queued receipt");
+
+    // Esc：中断当前回合，尚未注入的 guide 被 core 降级。
+    abort.abort();
+    release.resolve();
+    if (first.kind === "started") await first.completion.catch(() => undefined);
+    for (let attempt = 0; attempt < 100 && modelCalls < 2; attempt += 1) {
+      await new Promise((resolve) => setImmediate(resolve));
+    }
+    for (let attempt = 0; attempt < 20 && runtime.getActiveTurnInfo(); attempt += 1) {
+      await new Promise((resolve) => setImmediate(resolve));
+    }
+
+    expect(modelCalls).toBe(2);
+    const secondRequest = requests[1] as { messages: Array<{ role: string; content: unknown }> };
+    expect(
+      secondRequest.messages.some(
+        (message) =>
+          message.role === "user" &&
+          typeof message.content === "string" &&
+          message.content.includes("guide B"),
+      ),
+    ).toBe(true);
+    // 队列不残留：会话以后在桌面端打开也不会再冒出这条输入。
+    expect((await runtime.getProjection()).pendingSteerInputs).toEqual([]);
   });
 });

@@ -215,11 +215,20 @@ export type TuiSendInputResult =
     }
   | TurnSteerResult;
 
+/** 产品 guide/queue 投递语义（镜像 core PromptAdmissionOptions.queueDelivery）。 */
+export type QueueDelivery = "guide" | "queue";
+
 export type TuiSendInput = (
   input: TuiPromptInput,
   options: {
     abortSignal?: AbortSignal;
     delivery?: InputDelivery;
+    // core admission 在 busy 时按它决定 steer 还是排队（specs/tui-busy-steer-modifier.md）。
+    queueDelivery?: QueueDelivery;
+    // busy 且无 queueDelivery 时的去向：TUI 是独立 CLI，没有桌面端 v4 auto-drain 消费者，
+    // 必须让排队输入进 core runtime FIFO（当前回合结束后作为新回合串行执行），
+    // 否则会静默丢失（specs/tui-busy-steer-modifier.md 规则 10）。
+    busyQueue?: "steer_queue" | "runtime_fifo";
     expectedTurnId?: TurnId;
     onEvent?: (event: SessionEvent) => void | Promise<void>;
   },

@@ -8,6 +8,7 @@ import type {
   TodoItem,
 } from "@zcode/contracts";
 import type {
+  QueueDelivery,
   TuiClipboardImage,
   TuiOptions,
   TuiSelection,
@@ -19,6 +20,8 @@ export type { ModifiedFileStat } from "./app-modified-files.js";
 
 export type Message = {
   content: string;
+  /** 经 Ctrl+Enter 插话（guide）注入当前轮的输入；回显时带标记，对齐 desktop "已引导对话"。 */
+  guided?: boolean;
   id?: string;
   parts?: TranscriptPart[];
   role: "agent" | "system" | "timeline" | "user";
@@ -112,7 +115,14 @@ export type DraftFileAttachment = {
 export type DraftAttachment = DraftFileAttachment | DraftImageAttachment;
 
 export type QueuedInput = {
+  /** 权威投递语义来自 TurnSteerQueued 事件；guide 在面板带「插话」标签并决定提示文案。 */
+  delivery?: FollowupDelivery;
   id: string;
+  /**
+   * 已进 core runtime FIFO、等待作为下一回合执行的项（TUI 普通 Enter 排队 / 降级 guide）。
+   * 回合结束时不清除（它即将启动），启动时按 TurnStarted.inputId 回显并移出面板。
+   */
+  nextTurn?: boolean;
   text: string;
 };
 
@@ -158,8 +168,13 @@ export type SelectionState = TuiSelection & {
   selectedIndex: number;
 };
 
+/** busy 输入的投递意图：guide=插话（内联当前轮），queue=排队；与 core queueDelivery 同一联合类型。 */
+export type FollowupDelivery = QueueDelivery;
+
 export type SubmitValueOptions = {
   abortStatus?: string;
+  /** busy 分支的投递意图（guide=插话）；仅 submitDuringActiveTurn 消费，空闲分支忽略。 */
+  followupDelivery?: FollowupDelivery;
   preserveSelection?: boolean;
 };
 

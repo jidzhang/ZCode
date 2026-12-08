@@ -21,6 +21,8 @@ export function useSubmitValue(input: {
   emptyPromptStatus: string;
   messageInsertIndex: number;
   options: TuiOptions;
+  /** 登记 FIFO 排队项的 AbortController，busy 分支透传给 submitDuringActiveTurn。 */
+  registerQueuedTurnController?: (pendingInputId: string, controller: AbortController) => void;
   resolveSubmittedText: (submittedValue: string) => string;
   resolveSubmittedModel?: (submittedValue: string) => ModelSelection | undefined;
   setBusy: (value: boolean) => void;
@@ -51,8 +53,11 @@ export function useSubmitValue(input: {
           applyResult: input.applyResult,
           applySessionEvent: input.applySessionEvent,
           draftAttachments: input.draftAttachmentsRef.current,
+          // guide/queue 投递意图只对运行中的回合有意义；空闲分支开新轮，无投递语义。
+          followupDelivery: options.followupDelivery,
           messageInsertIndex: input.messageInsertIndex,
           options: input.options,
+          registerQueuedTurnController: input.registerQueuedTurnController,
           setDraftValue: input.setDraftValue,
           setLastError: input.setLastError,
           setMessages: input.setMessages,

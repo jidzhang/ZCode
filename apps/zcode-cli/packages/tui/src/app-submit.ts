@@ -3,6 +3,7 @@ import type { ModelSelection } from "@zcode/shared";
 import type React from "react";
 import type {
   DraftAttachment,
+  FollowupDelivery,
   Message,
   QueuedInput,
   SelectionState,
@@ -25,7 +26,12 @@ import {
   failLatestStartedCompactTimeline,
   upsertCompactTimelineMessage,
 } from "./app-compact-timeline.js";
-import type { TuiOptions, TuiRestoredTranscriptPart, TuiSubmitPromptResult } from "./types.js";
+import type {
+  TuiOptions,
+  TuiRestoredTranscriptPart,
+  TuiSendInput,
+  TuiSubmitPromptResult,
+} from "./types.js";
 
 const LOCAL_USER_MESSAGE_ID_PREFIX = "local-user";
 
@@ -116,13 +122,28 @@ function restoreTranscriptPart(
   };
 }
 
+const INPUT_QUEUED_STATUS = "Input queued.";
+const STEER_WAITING_STATUS = "Waiting to steer the current turn.";
+
+function busyQueuedStatus(queueLength: number, followupDelivery: FollowupDelivery): string {
+  // guide 意图被接受后可能还在等注入边界，措辞对齐 desktop 待插话文案
+  // "Waiting to steer the current run…"（specs/tui-busy-steer-modifier.md）。
+  const base = followupDelivery === "guide" ? STEER_WAITING_STATUS : INPUT_QUEUED_STATUS;
+  if (queueLength <= 1) return base;
+  // 多条待处理时把 (N pending) 插到句号前，与既有 "Input queued (2 pending)." 格式一致。
+  return `${base.slice(0, -1)} (${queueLength} pending).`;
+}
+
 export async function submitDuringActiveTurn(input: {
   activeTurnId?: TurnId;
   applyResult: (result: TuiSubmitPromptResult, preserveTurnState?: boolean) => void;
   applySessionEvent: (event: SessionEvent) => void;
   draftAttachments: DraftAttachment[];
   options: TuiOptions;
+  followupDelivery?: FollowupDelivery;
   messageInsertIndex: number;
+  /** 登记 FIFO 排队项的 AbortController：回合启动时交接为当前回合控制器，Esc 才能中止它。 */
+  registerQueuedTurnController?: (pendingInputId: string, controller: AbortController) => void;
   setDraftValue: (value: string) => void;
   setLastError: (message: string | undefined) => void;
   setMessages: React.Dispatch<React.SetStateAction<Message[]>>;
@@ -140,16 +161,25 @@ export async function submitDuringActiveTurn(input: {
   const compactCommand =
     input.draftAttachments.length === 0 ? compactCommandFromText(input.text) : undefined;
   const localUserMessage = createLocalUserMessage(redactSensitivePromptForTranscript(input.text));
+  const isGuide = input.followupDelivery === "guide";
+  // 修复原因：TUI 是独立 CLI，没有桌面端 v4 auto-drain，普通 Enter 的排队若进 pending 队列会在
+  // 回合结束后静默丢失。普通 Enter 改投 core runtime FIFO（busyQueue），作为下一回合串行执行；
+  // guide 仍走 steer 内联。FIFO 项自己持 AbortController（不能复用当前回合的 signal，否则 Esc
+  // 中止当前回合会连带取消尚未执行的排队项），启动时交接给 turnRef。
+  const queuedTurnController = new AbortController();
+  const sendOptions: Parameters<TuiSendInput>[1] = {
+    delivery: "auto",
+    expectedTurnId: input.activeTurnId,
+    onEvent: input.applySessionEvent,
+    ...(isGuide
+      ? { abortSignal: input.signal, queueDelivery: "guide" as const }
+      : { abortSignal: queuedTurnController.signal, busyQueue: "runtime_fifo" as const }),
+  };
   try {
     input.setStatus("Queueing input...");
     const result = await input.options.sendInput(
       toPromptInput(input.text, input.draftAttachments, input.modelSelection),
-      {
-        abortSignal: input.signal,
-        delivery: "auto",
-        expectedTurnId: input.activeTurnId,
-        onEvent: input.applySessionEvent,
-      },
+      sendOptions,
     );
     if (result.kind === "started_turn" || result.kind === "command_result") {
       if (!compactCommand) {
@@ -168,18 +198,27 @@ export async function submitDuringActiveTurn(input: {
     } else {
       // 排队输入还没有被 runtime 注入模型上下文，直接追加到 transcript
       // 会和正在流式输出的回复混在一起；先放到输入框上方的队列区。
+      if (!isGuide) {
+        input.registerQueuedTurnController?.(result.pendingInputId, queuedTurnController);
+      }
       input.setQueuedInputs((current) =>
-        upsertQueuedInput(current, {
-          id: result.pendingInputId,
-          text: localUserMessage.content,
-        }),
+        upsertQueuedInput(
+          current,
+          {
+            id: result.pendingInputId,
+            text: localUserMessage.content,
+            // receipt 只有用户意图；事件（TurnSteerQueued）带 core 准入后的权威车道，已在则不覆盖。
+            delivery: input.followupDelivery ?? "queue",
+            // FIFO 项不在回合结束时清除，等 TurnStarted.inputId 回显。
+            ...(!isGuide ? { nextTurn: true } : {}),
+          },
+          { preserveExistingDelivery: true },
+        ),
       );
     }
     input.setStatus(
       result.kind === "queued"
-        ? result.queueLength > 1
-          ? `Input queued (${result.queueLength} pending).`
-          : "Input queued."
+        ? busyQueuedStatus(result.queueLength, input.followupDelivery ?? "queue")
         : `Input not queued: ${result.reason}.`,
     );
   } catch (error) {

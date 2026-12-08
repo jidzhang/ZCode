@@ -11,6 +11,7 @@ import type {
   QueuedInput,
   SelectionState,
 } from "./app-model.js";
+import { retainNextTurnQueuedInputs } from "./app-queued-inputs.js";
 import { appendAgentResult } from "./app-submit.js";
 import { createSelectionState } from "./app-selection-state.js";
 import type { TuiOptions, TuiSubmitPromptResult } from "./types.js";
@@ -90,7 +91,8 @@ export function useTuiApplyResult(input: TuiApplyResultInput) {
       }
 
       input.setSelection(createSelectionState(result.selection));
-      input.setQueuedInputs([]);
+      // runtime FIFO 排队项要等下一回合启动，不能随本次 turn result 一起清掉。
+      input.setQueuedInputs(retainNextTurnQueuedInputs);
       const activeLoginRequired = result.loginRequired ?? input.fallback.loginRequired;
       input.setStatus(
         result.selection

@@ -241,11 +241,14 @@ test("keeps queued busy input out of the transcript projection", async () => {
   });
 
   assert.deepEqual(state.messages, []);
-  assert.deepEqual(state.queuedInputs, [{ id: "pending-1", text: "queued follow-up" }]);
+  // 普通 Enter 排队进 runtime FIFO：标为下一回合执行，回合结束不清除。
+  assert.deepEqual(state.queuedInputs, [
+    { delivery: "queue", id: "pending-1", nextTurn: true, text: "queued follow-up" },
+  ]);
   assert.equal(state.status, "Input queued.");
 });
 
-test("tracks queued turn steering events outside transcript messages", () => {
+test("echoes drained queued inputs as user rows and clears the queue panel", () => {
   const state = createSessionEventState();
 
   state.apply(
@@ -266,11 +269,50 @@ test("tracks queued turn steering events outside transcript messages", () => {
     sessionEvent(SessionEventType.TurnSteerDrained, {
       injectedMessageIds: ["message-1"],
       pendingInputIds: ["pending-1"],
+      drainedInputs: [
+        { pendingInputId: "pending-1", messageId: "message-1", text: "full queued input", delivery: "queue" },
+      ],
       targetTurnId: "turn-1",
     }),
   );
 
   assert.deepEqual(state.queuedInputs, []);
+  // Bugfix 回归：此前 drain 只清队列面板，模型回应的这条输入在 transcript 里不可见。
+  assert.deepEqual(state.messages, [{ content: "full queued input", id: "message-1", role: "user" }]);
+  assert.notEqual(state.status, "Conversation steered");
+});
+
+test("marks drained guide inputs, redacts secrets and stays idempotent on replay", () => {
+  const state = createSessionEventState();
+  const drained = sessionEvent(SessionEventType.TurnSteerDrained, {
+    injectedMessageIds: ["message-guide"],
+    pendingInputIds: ["pending-guide"],
+    drainedInputs: [
+      { pendingInputId: "pending-guide", messageId: "message-guide", text: "stop, do this instead", delivery: "guide" },
+    ],
+    targetTurnId: "turn-1",
+  });
+
+  state.apply(drained);
+  assert.deepEqual(state.messages, [
+    { content: "stop, do this instead", guided: true, id: "message-guide", role: "user" },
+  ]);
+  assert.equal(state.status, "Conversation steered");
+
+  // 同一事件重放（per-turn sink 与跨回合订阅都可能投递）不得重复插行。
+  state.apply(drained);
+  assert.equal(state.messages.length, 1);
+
+  state.apply(
+    sessionEvent(SessionEventType.TurnSteerDrained, {
+      injectedMessageIds: ["message-secret"],
+      pendingInputIds: ["pending-secret"],
+      drainedInputs: [{ pendingInputId: "pending-secret", messageId: "message-secret", text: "/login zai-coding-plan-api-key sk-secret" }],
+      targetTurnId: "turn-1",
+    }),
+  );
+  // 与本地提交的 user 行同规则：凭据不进 transcript。
+  assert.equal(state.messages.at(-1)?.content, "/login zai-coding-plan-api-key <redacted>");
 });
 
 test("renders compact lifecycle events as a single timeline row", () => {
@@ -550,6 +592,10 @@ test("aggregates current-session modified files from file diff displays", () => 
 function createSessionEventState(
   workspaceDirectory?: string,
   initialContextUsage: ContextUsage = {},
+  turnHooks: {
+    onTurnStarted?: (turn: unknown) => void;
+    onTurnFinished?: (turnId: unknown) => void;
+  } = {},
 ): {
   apply: (event: SessionEvent) => void;
   contextUsage: ContextUsage;
@@ -622,6 +668,8 @@ function createSessionEventState(
         },
         setTodos: () => {},
         setUsage: () => {},
+        onTurnFinished: turnHooks.onTurnFinished as never,
+        onTurnStarted: turnHooks.onTurnStarted as never,
         toolNamesById,
         modifiedFileToolCallIds,
         workspaceDirectory,
@@ -674,3 +722,119 @@ function sessionEvent(type: SessionEventType, payload: unknown): SessionEvent {
     type,
   } as SessionEvent;
 }
+
+test("queue panel carries the event's delivery and follows guide fallback to queue", () => {
+  const state = createSessionEventState();
+
+  state.apply(
+    sessionEvent(SessionEventType.TurnSteerQueued, {
+      delivery: "guide",
+      input: "stop, do this instead",
+      inputPreview: "stop, do this instead",
+      inputSize: 21,
+      pendingInputId: "pending-guide",
+      queueLength: 1,
+      targetTurnId: "turn-1",
+    }),
+  );
+  assert.deepEqual(state.queuedInputs, [
+    { delivery: "guide", id: "pending-guide", text: "stop, do this instead" },
+  ]);
+
+  // core 降级（turn 被中断 / 无安全注入点）：标签必须跟着回到 queue。
+  state.apply(
+    sessionEvent(SessionEventType.TurnSteerDeliveryChanged, {
+      admittedDelivery: "queue",
+      pendingInputId: "pending-guide",
+      requestedDelivery: "guide",
+      targetTurnId: "turn-1",
+    }),
+  );
+  assert.deepEqual(state.queuedInputs, [
+    { delivery: "queue", id: "pending-guide", text: "stop, do this instead" },
+  ]);
+});
+
+test("turn end keeps runtime-fifo queued items and only drops steer-queue leftovers", () => {
+  const state = createSessionEventState();
+  state.setQueuedInputs([
+    { delivery: "guide", id: "stale-guide", text: "leftover" },
+    { delivery: "queue", id: "fifo-1", nextTurn: true, text: "runs next" },
+  ]);
+
+  state.apply(
+    sessionEvent(SessionEventType.TurnComplete, {
+      response: "",
+      turnId: "turn-1",
+    } as never),
+  );
+
+  assert.deepEqual(state.queuedInputs, [
+    { delivery: "queue", id: "fifo-1", nextTurn: true, text: "runs next" },
+  ]);
+});
+
+test("discarded(promoted) keeps the item as a next-turn fifo entry; other reasons remove it", () => {
+  const state = createSessionEventState();
+  state.setQueuedInputs([
+    { delivery: "guide", id: "downgraded", text: "a" },
+    { delivery: "guide", id: "cancelled", text: "b" },
+  ]);
+
+  state.apply(
+    sessionEvent(SessionEventType.TurnSteerDiscarded, {
+      pendingInputIds: ["downgraded"],
+      reason: "promoted",
+      targetTurnId: "turn-1",
+    }),
+  );
+  state.apply(
+    sessionEvent(SessionEventType.TurnSteerDiscarded, {
+      pendingInputIds: ["cancelled"],
+      reason: "turn_cancelled",
+      targetTurnId: "turn-1",
+    }),
+  );
+
+  assert.deepEqual(state.queuedInputs, [
+    { delivery: "queue", id: "downgraded", nextTurn: true, text: "a" },
+  ]);
+});
+
+test("forwards turn start/finish facts for fifo echo and core-driven busy", () => {
+  const started: unknown[] = [];
+  const finished: unknown[] = [];
+  const state = createSessionEventState(undefined, {}, {
+    onTurnFinished: (turnId) => finished.push(turnId),
+    onTurnStarted: (turn) => started.push(turn),
+  });
+
+  state.apply({ ...sessionEvent(SessionEventType.TurnStarted, {
+      executionKind: "regular",
+      input: "queued prompt text",
+      inputId: "fifo-1",
+      messageId: "msg-1",
+      turnNumber: 2,
+    } as never), turnId: "turn-1" });
+  state.apply({ ...sessionEvent(SessionEventType.TurnStarted, {
+      executionKind: "controlOnly",
+      input: "/model foo",
+      turnNumber: 3,
+    } as never), turnId: "turn-1" });
+  state.apply({ ...sessionEvent(SessionEventType.TurnError, {
+      message: "boom",
+      turnId: "turn-1",
+    } as never), turnId: "turn-1" });
+
+  assert.deepEqual(started, [
+    {
+      controlOnly: false,
+      input: "queued prompt text",
+      inputId: "fifo-1",
+      messageId: "msg-1",
+      turnId: "turn-1",
+    },
+    { controlOnly: true, input: "/model foo", inputId: undefined, messageId: undefined, turnId: "turn-1" },
+  ]);
+  assert.deepEqual(finished, ["turn-1"]);
+});

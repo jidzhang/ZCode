@@ -5069,10 +5069,6 @@ export function SessionPane({
     intl,
   ]);
 
-  const handleComposerEditRewindWorkspace = useCallback(() => {
-    composerEditWorkspaceModeRef.current = "rewind";
-    setComposerEditSubmitRequest((request) => request + 1);
-  }, []);
   const handleComposerEditConflictConversationOnly = useCallback(() => {
     if (sessionId) {
       useComposerEditStore.getState().update(composerEditSessionKey(workspaceKey, sessionId), {

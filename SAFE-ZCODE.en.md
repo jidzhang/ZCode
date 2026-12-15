@@ -22,6 +22,9 @@ One goal: quiet by default, online only when it should be.
 - Smaller installer: ~194 MiB official vs ~153 MiB here (Windows x64, same-version
   measurement) — Alibaba telemetry removed entirely, and sourcemaps and other
   non-runtime files stripped.
+- No file associations: the installer registers no "Open with" entries for any file type —
+  ZCode will not be added to the Open with list for PDFs, images, videos, text, Office,
+  or web/config files (upstream v4.2.0's `fileAssociations` is removed in this fork).
 
 ## Right-click "Open in ZCode" for folders
 

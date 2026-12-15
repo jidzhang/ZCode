@@ -950,5 +950,4 @@ tools:
     expect(result.pluginAgents.every((agent) => agent.source === "plugin")).toBe(true);
     expect(result.pluginAgents.every((agent) => agent.readOnly)).toBe(true);
   });
-
 });

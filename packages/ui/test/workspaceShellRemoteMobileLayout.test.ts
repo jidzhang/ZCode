@@ -6,12 +6,21 @@ import type { V4ChatPaneProps } from "@/v4/V4ChatPane.js";
 import { V4_PRIMARY_PANE_ID } from "@/v4/paneLayoutStore.js";
 import { useWorkbenchGroupStore } from "@/v4/workbenchGroupStore.js";
 
+// 上游 4.2.0：帮助菜单新增漏洞报送入口，使用 useServices 读 clientConfig；本用例不挂 ServiceProvider。
+vi.mock("@/hooks/useVulnerabilityReportUrl.js", () => ({
+  useVulnerabilityReportUrl: () => ({ url: null, loading: false }),
+}));
+
 vi.mock("@/managed-worktrees/index.js", () => ({
   // 上游 3.18 新增的 worktree 支持链路依赖 ServiceProvider；本测试走 renderToStaticMarkup
   // 无 Provider，统一 mock 为"不支持 worktree"，布局回退既有非 worktree 分支。
   useWorktreeSupport: () => ({ supported: false, enabled: false }),
   useTaskWorktreePlacement: () => undefined,
-  useManagedWorktreeCreations: () => ({ creations: [], requestCreation: () => {}, dismiss: () => {} }),
+  useManagedWorktreeCreations: () => ({
+    creations: [],
+    requestCreation: () => {},
+    dismiss: () => {},
+  }),
   useManagedWorktreeSettlements: () => ({ settlements: [], settle: () => {} }),
   ManagedWorktreeCreationView: () => null,
   WorktreeBranchPicker: () => null,
@@ -143,6 +152,7 @@ vi.mock("@/components/ui/dropdown-menu.js", () => ({
     createElement("div", { "data-testid": "dropdown-menu-content" }, children),
   DropdownMenuItem: ({ children }: { children: ReactNode }) =>
     createElement("button", { "data-testid": "dropdown-menu-item" }, children),
+  DropdownMenuSeparator: () => createElement("hr", { "data-testid": "dropdown-menu-separator" }),
   DropdownMenuTrigger: ({ children }: { children: ReactNode }) => children,
 }));
 
@@ -195,20 +205,28 @@ vi.mock("@/hooks/useWorkspaceServices.js", () => ({
   useWorkspaceServicesResolution: () => ({ services: {}, connectionKind: "local-ready" }),
 }));
 
-vi.mock("@/store/TabStoreProvider.js", () => ({
+vi.mock("@/store/TabStoreProvider.js", () => {
   // 项目树（useProjectTree / useProjectTaskNavigation）直接订阅 tab store；
   // 这里给出最小状态，避免真实侧栏在窄屏分支挂载时缺少 useTabStore。
-  useTabStore: (select: (state: any) => unknown) =>
-    select({ tabs: [], activeWorkspaceIdentity: undefined }),
-  useTabStoreApi: () => ({
+  // 上游 4.2.0 的 WorkspaceShellLayout 还会取 api / optional store 与 subscribe。
+  const state = { tabs: [], activeWorkspaceIdentity: undefined, activeTabId: null };
+  const api = {
     getState: () => ({
+      ...state,
       activateTabByPath: vi.fn(() => true),
       addTab: vi.fn(),
     }),
-  }),
-}));
+    subscribe: () => () => {},
+  };
+  return {
+    useTabStore: (select: (s: any) => unknown) => select(state),
+    useOptionalTabStore: (select: (s: any) => unknown) => select(state),
+    useTabStoreApi: () => api,
+  };
+});
 
 vi.mock("@/WorkspaceHeader.js", () => ({
+  resolveTopOverlayLeadingPaddingClass: () => false,
   WorkspaceHeader: ({ variant }: { variant?: string }) =>
     createElement("header", {
       "data-testid": "workspace-header",
@@ -677,8 +695,8 @@ describe("WorkspaceShellLayout Web remote control mobile layout", () => {
 
   it("renders the dedicated mobile task shell on Web remote control mobile viewports", async () => {
     vi.stubGlobal("window", {
-        addEventListener: vi.fn(),
-        removeEventListener: vi.fn(),
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
       innerHeight: 800,
       matchMedia: vi.fn(() => ({
         addEventListener: vi.fn(),
@@ -713,8 +731,8 @@ describe("WorkspaceShellLayout Web remote control mobile layout", () => {
   it("passes workspace identity to mobile V4ChatPane for remote workspaces", async () => {
     capturedChatPaneProps.length = 0;
     vi.stubGlobal("window", {
-        addEventListener: vi.fn(),
-        removeEventListener: vi.fn(),
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
       innerHeight: 800,
       matchMedia: vi.fn(() => ({
         addEventListener: vi.fn(),
@@ -749,8 +767,8 @@ describe("WorkspaceShellLayout Web remote control mobile layout", () => {
     capturedChatPaneProps.length = 0;
     const handleOpenPlanDetail = vi.fn();
     vi.stubGlobal("window", {
-        addEventListener: vi.fn(),
-        removeEventListener: vi.fn(),
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
       innerHeight: 800,
       matchMedia: vi.fn(() => ({
         addEventListener: vi.fn(),
@@ -783,8 +801,8 @@ describe("WorkspaceShellLayout Web remote control mobile layout", () => {
 
   it("passes side pane content as a right-side overlay into the dedicated mobile chat shell", async () => {
     vi.stubGlobal("window", {
-        addEventListener: vi.fn(),
-        removeEventListener: vi.fn(),
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
       innerHeight: 800,
       matchMedia: vi.fn(() => ({
         addEventListener: vi.fn(),
@@ -836,8 +854,8 @@ describe("WorkspaceShellLayout Web remote control mobile layout", () => {
 
   it("routes mobile task find through the shell overlay instead of chat content", async () => {
     vi.stubGlobal("window", {
-        addEventListener: vi.fn(),
-        removeEventListener: vi.fn(),
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
       innerHeight: 800,
       matchMedia: vi.fn(() => ({
         addEventListener: vi.fn(),
@@ -977,8 +995,8 @@ describe("WorkspaceShellLayout Web remote control mobile layout", () => {
 
   it("does not inject the workspace header into mobile remote chat while a new task draft is active", async () => {
     vi.stubGlobal("window", {
-        addEventListener: vi.fn(),
-        removeEventListener: vi.fn(),
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
       innerHeight: 800,
       matchMedia: vi.fn(() => ({
         addEventListener: vi.fn(),
@@ -1050,8 +1068,8 @@ it("项目侧栏保留当前远端 identity 与 attachment，不按相同 cwd �
 
 it("mounts the same project sidebar in the real narrow mobile branch", async () => {
   vi.stubGlobal("window", {
-        addEventListener: vi.fn(),
-        removeEventListener: vi.fn(),
+    addEventListener: vi.fn(),
+    removeEventListener: vi.fn(),
     innerHeight: 844,
     innerWidth: 390,
     matchMedia: vi.fn(() => ({

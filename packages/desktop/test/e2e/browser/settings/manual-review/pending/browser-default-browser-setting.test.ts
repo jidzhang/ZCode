@@ -121,7 +121,7 @@ async function stubExtensionMainHandlers(): Promise<void> {
       electron.ipcMain.removeHandler(statusChannel);
       electron.ipcMain.handle(statusChannel, () => ({
         listening: true,
-        extensionDirectory: "/tmp/zcode-e2e/browser-extension",
+        extensionDirectory: ".zcode-e2e/browser-extension",
         browsers: [],
       }));
       electron.ipcMain.removeHandler(pageChannel);

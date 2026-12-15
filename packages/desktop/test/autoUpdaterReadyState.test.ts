@@ -844,15 +844,14 @@ describe("autoUpdater ready state sync", () => {
       updateFeedSource: {
         url: "https://zcode.z.ai/api/v1/releases/electron/manifest?platform=old&channel=1",
       },
-          settingService: settingServiceMock,
+      settingService: settingServiceMock,
     });
     await flushStartupCheck();
 
     expect(autoUpdaterMock.setFeedURL).toHaveBeenCalledWith(
       expect.objectContaining({
         provider: "custom",
-        manifestUrl:
-          "https://zcode.z.ai/api/v1/releases/electron/manifest?platform=old&channel=1",
+        manifestUrl: "https://zcode.z.ai/api/v1/releases/electron/manifest?platform=old&channel=1",
         releasePlatform: "darwin-aarch64",
       }),
     );
@@ -869,7 +868,7 @@ describe("autoUpdater ready state sync", () => {
       updateFeedSource: {
         url: "https://runtime.example.test/api/v1/releases/electron/manifest",
       },
-          settingService: settingServiceMock,
+      settingService: settingServiceMock,
     });
     await flushStartupCheck();
 
@@ -2454,7 +2453,7 @@ describe("autoUpdater ready state sync", () => {
       const { initAutoUpdater } = await import("../src/main/autoUpdater.js");
 
       await initAutoUpdater({ settingService: settingServiceMock });
-    await flushStartupCheck();
+      await flushStartupCheck();
       expect(autoUpdaterMock.checkForUpdates).toHaveBeenCalledTimes(1);
 
       await vi.advanceTimersByTimeAsync(FIFTEEN_MINUTES_MS);
@@ -2475,7 +2474,7 @@ describe("autoUpdater ready state sync", () => {
       const { getAutoUpdaterState, initAutoUpdater } = await importAutoUpdaterWithLocale();
 
       await initAutoUpdater({ settingService: settingServiceMock });
-    await flushStartupCheck();
+      await flushStartupCheck();
       autoUpdaterMock.emit("update-available", { version: "0.1.25" });
       await Promise.resolve();
 
@@ -2580,7 +2579,7 @@ describe("autoUpdater ready state sync", () => {
       const { downloadAvailableUpdate, initAutoUpdater } = await importAutoUpdaterWithLocale();
 
       await initAutoUpdater({ settingService: settingServiceMock });
-    await flushStartupCheck();
+      await flushStartupCheck();
       await Promise.resolve();
       await Promise.resolve();
       autoUpdaterMock.emit("update-available", { version: "0.1.25" });
@@ -2617,7 +2616,7 @@ describe("autoUpdater ready state sync", () => {
       const { downloadAvailableUpdate, initAutoUpdater } = await importAutoUpdaterWithLocale();
 
       await initAutoUpdater({ settingService: settingServiceMock });
-    await flushStartupCheck();
+      await flushStartupCheck();
       autoUpdaterMock.emit("update-downloaded", { version: "0.1.25" });
       autoUpdaterMock.downloadUpdate.mockClear();
       win.webContents.send.mockClear();
@@ -2661,7 +2660,7 @@ describe("autoUpdater ready state sync", () => {
       const { initAutoUpdater } = await importAutoUpdaterWithLocale();
 
       await initAutoUpdater({ settingService: settingServiceMock });
-    await flushStartupCheck();
+      await flushStartupCheck();
       autoUpdaterMock.emit("update-downloaded", { version: "0.1.25" });
       autoUpdaterMock.downloadUpdate.mockClear();
 

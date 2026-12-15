@@ -5051,7 +5051,10 @@ export function SessionPane({
         return;
       }
       composerEditProofreadApplyIdRef.current += 1;
-      setComposerEditProofreadApply({ requestId: composerEditProofreadApplyIdRef.current, text: outcome.text });
+      setComposerEditProofreadApply({
+        requestId: composerEditProofreadApplyIdRef.current,
+        text: outcome.text,
+      });
       if (outcome.fallbackUsed) {
         toast(intl.formatMessage({ id: "chat.edit.proofreadFallback" }));
       }
@@ -5687,11 +5690,14 @@ export function SessionPane({
         "stop",
         foregroundExecutionId ? { expectedForegroundExecutionId: foregroundExecutionId } : {},
         sessionId,
-      ).then((ack) => {
-        if (ack.status !== "accepted" && ack.status !== "duplicate") revokeIntent?.();
-      }, (error) => {
-        logger.lifecycle.warn(`[v4-pane] stop 失败: ${String(error)}`);
-      });
+      ).then(
+        (ack) => {
+          if (ack.status !== "accepted" && ack.status !== "duplicate") revokeIntent?.();
+        },
+        (error) => {
+          logger.lifecycle.warn(`[v4-pane] stop 失败: ${String(error)}`);
+        },
+      );
     },
     [conversationTelemetry, dispatchCommand, sessionId],
   );

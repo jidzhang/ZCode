@@ -29,7 +29,10 @@ describe("desktop installer never registers file associations", () => {
 
   it("packaging scripts do not inject file associations from the upstream helper", () => {
     const builderConfig = readDesktopFile("electron-builder.config.js");
-    const banner = resolve(workspaceRoot, "packages/desktop/scripts/attachment-file-associations.mjs");
+    const banner = resolve(
+      workspaceRoot,
+      "packages/desktop/scripts/attachment-file-associations.mjs",
+    );
     // 模块本身可保留给主进程 argv 解析，但打包配置不得引用它。
     expect(builderConfig).not.toContain("attachment-file-associations");
     expect(readFileSync(banner, "utf8")).toContain("hasAttachmentFileAssociationExtension");

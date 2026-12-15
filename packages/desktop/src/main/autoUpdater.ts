@@ -2403,7 +2403,9 @@ export function checkForUpdateMenuClick(originWindow?: BrowserWindow | null) {
     //（不暴露 dev-skipped 内部语义）；未打包 dev 保持原样。上游若新增官方开关，本分支可直接 drop。
     logger.info("[auto-update] skip manual check: updater disabled for this product flavor");
     if (app.isPackaged && ZCODE_UPDATE_CHANNEL === "official") {
-      logger.info("[auto-update] manual check: updater disabled (official channel); report up-to-date");
+      logger.info(
+        "[auto-update] manual check: updater disabled (official channel); report up-to-date",
+      );
       targetWindow.webContents.send(PlatformChannels.UpdateCheckResult, {
         kind: "up-to-date",
         currentVersion: getCurrentAppVersionForUpdate(),

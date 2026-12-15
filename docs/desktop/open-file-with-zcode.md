@@ -1,5 +1,10 @@
 # 用 ZCode 打开文件（系统文件关联）
 
+> safe-zcode fork 说明（2026-12-15）：本 fork **不向系统登记任何文件类型关联**，安装包
+> 不再输出 `fileAssociations`，下面「安装包向系统登记」一段仅描述上游行为。主进程的
+> 附件打开逻辑保留，但系统「打开方式」列表不会默认出现 ZCode。见
+> [specs/desktop-no-file-associations.md](../../specs/desktop-no-file-associations.md)。
+
 ## 行为
 
 - 安装包向系统登记 ZCode 能打开输入框支持的附件类型，登记为备选程序，不抢系统默认打开程序。

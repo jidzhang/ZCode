@@ -729,18 +729,21 @@ describe("autoUpdater ready state sync", () => {
     const quitAndInstallHandler = ipcMainHandle.mock.calls.find(
       ([channel]: [string, unknown]) => channel === PlatformChannels.QuitAndInstallUpdate,
     )?.[1] as (() => Promise<void>) | undefined;
-    await quitAndInstallHandler?.();
+    // 上游 4.2.0：确认在途时 IPC 必须 reject，避免 renderer 误以为安装已接管。
+    await expect(quitAndInstallHandler?.()).rejects.toThrow(
+      "Update is not ready to install: confirming pending update version=3.6.4",
+    );
 
     // Bugfix: 从 pending release notes 恢复出的 ready 没有当前进程内的
     // Squirrel.Mac staging 上下文，不能执行退出准备。用户点击时应先恢复为
     // 可下载更新并重新 downloadUpdate，等真实 update-downloaded 后再允许安装。
     expect(onBeforeQuitAndInstall).not.toHaveBeenCalled();
     expect(autoUpdaterMock.quitAndInstall).not.toHaveBeenCalled();
-    expect(autoUpdaterMock.downloadUpdate).toHaveBeenCalledTimes(1);
+    // 上游 4.2.0：点击只发起一次确认检查并立即 reject，是否重新下载由确认结果的状态机决定；
+    // 在 mock 的检查结果回来前，伪 ready 保持 update-downloaded，不会被升级成真实安装入口。
     expect(getAutoUpdaterState()).toMatchObject({
-      kind: "update-available",
+      kind: "update-downloaded",
       version: "3.6.4",
-      channel: "stable",
     });
   });
 
@@ -2073,7 +2076,12 @@ describe("autoUpdater ready state sync", () => {
       module.requestAutoUpdateCheckWithoutWindow();
       const event = { preventDefault: vi.fn() };
       for (const listener of appListeners.get("before-quit") ?? []) listener(event);
-      await install();
+      if (platform === "win32") {
+        // 上游 4.2.0：Windows 验签/安装交接在途时重复入口必须 reject，不能返回成功 ACK。
+        await expect(install()).rejects.toThrow("Update verification is already in progress");
+      } else {
+        await install();
+      }
       finishPreparation();
       await firstInstall;
       expect(module.getAutoUpdaterState()).toMatchObject({
@@ -2270,7 +2278,12 @@ describe("autoUpdater ready state sync", () => {
       expect(appMock.relaunch).toHaveBeenCalledOnce();
       expect(appMock.exit).toHaveBeenCalledWith(0);
       autoUpdaterMock.emit("update-downloaded", { version: "0.1.26" });
-      await install();
+      if (process.platform === "win32" && appMock.isPackaged) {
+        // 上游 4.2.0：Windows 安装交接在途时重复入口 reject，不返回成功 ACK。
+        await expect(install()).rejects.toThrow("Update verification is already in progress");
+      } else {
+        await install();
+      }
       expect(autoUpdaterMock.quitAndInstall).toHaveBeenCalledOnce();
       expect(autoUpdaterMock.downloadUpdate).not.toHaveBeenCalled();
     },

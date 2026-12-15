@@ -11,6 +11,7 @@ import {
   testId,
 } from "@zcode/shared/test-ids";
 import { Button } from "@/components/ui/button.js";
+import { Checkbox } from "@/components/ui/checkbox.js";
 import { ControlHintTooltip } from "@/ControlHintTooltip.js";
 import { Spinner } from "@/components/ui/spinner.js";
 import { useZCodeIntl } from "@/i18n/IntlProvider.js";
@@ -37,7 +38,8 @@ export interface ComposerEditBarProps {
    */
   proofread?: ComposerEditBarProofreadAction;
   submitting: boolean;
-  onRewindWorkspace: () => void;
+  rewindSelected: boolean;
+  onRewindChange: (checked: boolean) => void;
   onCancel: () => void;
 }
 
@@ -47,7 +49,8 @@ export function ComposerEditBar({
   workspaceRewind,
   proofread,
   submitting,
-  onRewindWorkspace,
+  rewindSelected,
+  onRewindChange,
   onCancel,
 }: ComposerEditBarProps) {
   const { intl } = useZCodeIntl();
@@ -65,19 +68,6 @@ export function ComposerEditBar({
   const proofreadLabel = intl.formatMessage({ id: "chat.edit.proofread" });
   const rewindDisabled = submitting || workspaceRewind?.enabled !== true;
   const rewindLabel = intl.formatMessage({ id: "chat.edit.resetConversationAndFiles" });
-  const rewindButton = (
-    <Button
-      type="button"
-      variant="ghost"
-      size="xs"
-      disabled={rewindDisabled}
-      data-testid={testId(TID_V4_EDIT_REWIND_WORKSPACE, targetId)}
-      onClick={onRewindWorkspace}
-    >
-      <FileClockIcon />
-      <span className="text-ui-sm">{rewindLabel}</span>
-    </Button>
-  );
   return (
     <div
       data-testid={TID_V4_COMPOSER_EDIT_BAR}
@@ -102,14 +92,17 @@ export function ComposerEditBar({
                 })
           }
         >
-          {rewindDisabled ? (
-            // Button disabled 会应用 pointer-events-none；外层 span 承接 hover 才能看到不可用原因。
-            <span className="inline-flex" data-disabled-tooltip-trigger="true">
-              {rewindButton}
-            </span>
-          ) : (
-            rewindButton
-          )}
+          <label className="inline-flex items-center gap-1.5 py-1 text-ui-sm has-[:disabled]:text-foreground-subtle">
+            <Checkbox
+              className="disabled:pointer-events-none"
+              disabled={rewindDisabled}
+              checked={workspaceRewind?.enabled === true && rewindSelected}
+              onCheckedChange={(value) => onRewindChange(value === true)}
+              data-testid={testId(TID_V4_EDIT_REWIND_WORKSPACE, targetId)}
+              aria-label={rewindLabel}
+            />
+            {rewindLabel}
+          </label>
         </ControlHintTooltip>
       ) : null}
       {showProofread && proofread ? (

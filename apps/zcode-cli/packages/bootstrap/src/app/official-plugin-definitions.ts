@@ -298,7 +298,8 @@ export const OFFICIAL_PLUGIN_DEFINITIONS: readonly OfficialPluginDefinition[] = 
   ),
   {
     // 沿用原聚合文档插件的官方搜图能力，仅拆出独立开关；认证仍由官方 MCP adapter 注入。
-    defaultEnabled: true,
+    // safe-zcode fork：默认关闭，避免默认暴露官方搜图 MCP 入口；需要时由用户显式启用。
+    defaultEnabled: false,
     listing: {
       author: ZAI_AUTHOR,
       category: "productivity",
@@ -508,10 +509,11 @@ export const OFFICIAL_PLUGIN_DEFINITIONS: readonly OfficialPluginDefinition[] = 
     // ZCode Sites（技术方案 4）：Skill 指导 Agent 把项目改造并打包成 runner 可直接运行的产物包，
     // 再用 skills/site-deploy/scripts/zcode-site.mjs（CLI，随 skill 目录分发）上传发布；commands/ 是 /site-* 斜杠命令。
     // 0.4.0 起自带 Sites 面板（UI plugin）：MCP server 与面板页面构建进 dist/，只给面板用，模型看不到
-    // （docs/site/sites-panel.md）。默认开启，用户不必先去设置里打开就能让 Agent 部署站点。
+    // （docs/site/sites-panel.md）。safe-zcode fork：默认关闭，避免首次启动即暴露官方云端部署
+    // 命令与 Sites MCP/UI；需要时由用户在设置里显式启用。
     componentTypes: ["ui"],
     name: "zcode-site",
-    defaultEnabled: true,
+    defaultEnabled: false,
     listing: {
       author: ZAI_AUTHOR,
       category: "productivity",

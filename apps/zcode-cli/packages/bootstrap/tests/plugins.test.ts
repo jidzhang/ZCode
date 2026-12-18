@@ -72,6 +72,18 @@ it("design 默认关闭，等待用户安装或启用", () => {
   expect(DEFAULT_ENABLED_OFFICIAL_PLUGIN_IDS.has("design@zcode-plugins-official")).toBe(false);
 });
 
+it("zcode-site 与 image-search 默认不启用：官方云端部署/搜图入口不在首次启动默认暴露", () => {
+  for (const name of ["zcode-site", "image-search"]) {
+    const plugin = OFFICIAL_PLUGIN_DEFINITIONS.find((definition) => definition.name === name);
+    expect(plugin, name).toBeDefined();
+    expect(plugin?.defaultEnabled ?? false, name).toBe(false);
+    expect(
+      DEFAULT_ENABLED_OFFICIAL_PLUGIN_IDS.has(`${name}@zcode-plugins-official`),
+      name,
+    ).toBe(false);
+  }
+});
+
 const ANDROID_EMULATOR_PLUGIN_ID = "android-emulator@zcode-plugins-official";
 const IOS_SIMULATOR_MCP_ID = "plugin:ios-simulator:ios-simulator";
 const ANDROID_EMULATOR_MCP_ID = "plugin:android-emulator:android-emulator";
@@ -374,7 +386,7 @@ describe("ZCode plugins", () => {
     },
   );
 
-  it("can disable one document plugin without disabling the other formats or search", async () => {
+  it("can disable one document plugin without disabling the other formats", async () => {
     const root = await mkdtemp(join(tmpdir(), "zcode-document-toggle-"));
     try {
       const userConfigPath = join(root, "config.json");
@@ -391,8 +403,9 @@ describe("ZCode plugins", () => {
         workingDirectory: root,
       });
       expect(outcome.plugins.find((plugin) => plugin.name === "documents")?.enabled).toBe(false);
-      for (const name of ["pdf", "presentations", "spreadsheets", "image-search"])
+      for (const name of ["pdf", "presentations", "spreadsheets"])
         expect(outcome.plugins.find((plugin) => plugin.name === name)?.enabled).toBe(true);
+      expect(outcome.plugins.find((plugin) => plugin.name === "image-search")?.enabled).toBe(false);
     } finally {
       await rm(root, { recursive: true, force: true });
     }

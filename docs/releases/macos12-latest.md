@@ -1,33 +1,31 @@
 ## What's new
 
-- Synced with upstream ZCode 4.0.0.
-- Preinstalled tools for document work: Python, qpdf, pandoc, poppler and LibreOffice install on demand from Settings → Resource manager, with download progress, update and remove; document plugins use them automatically.
-- New "Reply language" setting: the agent replies in the language you enter; leave it empty to follow the conversation language.
-- When the window crashes, the error page offers "Restart app" instead of leaving you to kill the process.
-- Closing the window while sessions are still running now asks for confirmation, so work is not silently lost.
-- Skill changes (added, removed, renamed, enabled or disabled) take effect in the session you already have open.
-- Plugins shipped inside a project folder must be trusted before they load, and trusted again if their declaration changes.
-- Fixed the white flash when opening plugin panels (PDF, presentations) in dark theme.
-- The `@` / `$` / `#` / `/` candidate panel keeps your scroll position when the list refreshes in the background.
-- Settings additions: always run subagents in the background, and a token budget reminder.
-- Headless browser tasks started from the CLI can now reuse a saved login state.
+- Synced with upstream ZCode 4.2.0.
+- Chrome extension browser bridge: connect Chrome tabs to ZCode as an extra browser backend for browser-use tasks.
+- Attachment preview side pane: preview PDF, Office, image and text attachments in a dedicated right-side pane without leaving the conversation.
+- Managed worktrees: create, inspect and remove task worktrees from Settings and task controls; the built-in browser gains a new-tab launcher with recent visits and search.
+- Data directory migration: move the ZCode data directory from Settings with startup verification and recovery checks.
+- More providers and models: Google Gemini 4 / google-generative-ai / google-interactions, GLM-5.4, MiniMax M4 and TokenHub aggregator; new interface languages (Spanish, Hindi, Indonesian, Portuguese, Turkish).
+- Mobile remote control: pull and export mobile logs, update the remote host from the phone, and improved task sync.
+- Windows auto-update: Authenticode verification is enforced on the official channel; the self-hosted GitHub channel stays compatible with unsigned local release builds.
+- Fork privacy defaults unchanged: telemetry and reporting off, no startup calls to official servers, conversation sharing disabled. The installer registers no file type associations (upstream v4.2.0's "Open with ZCode" registration is removed); the folder right-click "Open in ZCode" menu remains.
+- Fixed manual "Auto-name task" failing with `session_title_source_changed` on sessions whose title was already auto-generated (`titleSource=generated`).
 
 ---
 
 ## 本次更新
 
-- 同步上游 ZCode 4.0.0。
-- 文档处理新增预装工具：Python、qpdf、pandoc、poppler、LibreOffice，可在 设置 → 资源管理 中按需下载，支持进度显示、更新和删除；文档插件会自动使用这些工具。
-- 新增「回复语言」设置：Agent 用你填写的语言回复，留空时跟随对话语言。
-- 界面崩溃时错误页提供「重启应用」，不必自己去结束进程。
-- 还有会话在运行时关闭窗口会先确认，不再静默丢掉正在跑的任务。
-- 新增、删除、改名、启用或停用 skill 后，当前打开的会话直接生效，不用另开新会话。
-- 项目目录里自带的插件需要先手动信任才会加载，声明变化后会要求重新确认。
-- 修复深色主题下打开插件面板（PDF、演示文稿）时的白闪。
-- 输入框 `@`、`$`、`#`、`/` 的候选面板在后台刷新时保持原有滚动位置。
-- 设置项新增：子智能体总在后台运行、Token 预算提醒。
-- CLI 无头浏览器任务可以复用已保存的登录态。
+- 同步上游 ZCode 4.2.0。
+- Chrome 扩展浏览器桥：把 Chrome 标签页接入 ZCode，作为 browser-use 的额外浏览器后端。
+- 右侧附件预览面板：PDF、Office、图片、文本等附件直接在独立侧栏预览，不必离开当前对话。
+- 托管工作树：可在设置和任务工作区控件中创建、查看、移除任务 worktree；内置浏览器新增新标签启动页，支持最近访问与搜索。
+- 数据目录迁移：设置中支持迁移 ZCode 数据目录，并在启动时做完整性核验与恢复检查。
+- 更多 Provider 与模型：支持 Google Gemini 4 / google-generative-ai / google-interactions、GLM-5.4、MiniMax M4、TokenHub 聚合；新增西语、印地语、印尼语、葡语、土耳其语界面。
+- 手机远控：支持拉取导出手机日志、手机端更新远端 Host，并改进任务同步。
+- Windows 自动更新：official 通道启用安装包 Authenticode 验签；自托管 GitHub 通道继续兼容未签名的本地发布包。
+- fork 隐私默认不变：遥测与埋点关闭、启动不联系官方服务器、会话分享禁用；安装包不注册任何文件类型关联（已移除上游 v4.2.0 的「用 ZCode 打开」注册），文件夹右键「在 ZCode 中打开」仍然保留。
+- 修复手动「自动命名」在标题已是自动生成（`titleSource=generated`）时抛出 `session_title_source_changed` 的问题。
 
 ---
 
-> 适用于 macOS 12（Monterey）。macOS 13 及以上请使用通用版 Release；正在用通用版的设备不要安装本版。本版无自动更新，升级请回到本 Release 手动下载；未签名，首开被拦请右键「打开」或执行 `xattr -d com.apple.quarantine /Applications/ZCode.app`。
+> 适用于 macOS 12（Monterey）。macOS 13 及以上请使用通用版 Release；正在用通用版的设备不要安装本版。本版无自动更新，升级请回到通用版 Release 手动下载；未签名，首开被拦请右键「打开」或执行 `xattr -d com.apple.quarantine /Applications/ZCode.app`。

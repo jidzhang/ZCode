@@ -1,5 +1,7 @@
 # ZCode Sites 面板
 
+> safe-zcode fork：`zcode-site` 默认关闭（`defaultEnabled: false`），首次启动不加载其 `/site-*` 命令、Sites 面板与 MCP server；需要时由用户在设置里显式启用。
+
 Sites 面板是官方插件 `zcode-site` 自带的 UI plugin（MCP Apps），用来查看站点、部署记录、阶段日志、访问统计和用量，并改名、删除站点（改域名前缀只走 CLI `prefix`，由 Agent 执行，面板不提供入口）。部署本身仍由 Agent 通过 Skill + CLI 完成（CLI 鉴权见 [官方插件命令鉴权](../coding-plan/zcode-official-plugin-command-auth-spec.md)），面板不发起部署。
 
 宿主不为面板加 Sites 专属代码，也不改共享协议：面板只用现有的 MCP Apps 能力，改动限于插件目录、官方插件的打包登记和服务端配置。

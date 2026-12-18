@@ -321,6 +321,7 @@ export class AgentRuntime {
       deps.getAgentDefinitions ??
         createAgentDefinitionsReader(this.config.subagents?.profiles ?? [], {
           builtInModelSelectionOverrides: this.config.subagents?.builtInModelSelectionOverrides,
+          builtInModelInheritParent: this.config.subagents?.builtInModelInheritParent,
         }),
       deps.loadAgentDefinitions,
     );
@@ -659,6 +660,7 @@ export interface AgentRuntime {
     input: string,
     options?: {
       goalSummaryTargetID?: string;
+      goalBefore?: SessionGoal | null;
       traceContext?: TraceContext;
       intent?: TurnInputIntentMetadata;
     },
@@ -684,6 +686,11 @@ export interface AgentRuntime {
   hasActiveOrQueuedTurnWork(): boolean;
   /** Session 常驻池使用的后台 Bash/Agent/Workflow running 权威事实。 */
   hasRunningBackgroundTasks(): boolean;
+  /**
+   * 本 runtime 实例的登记表里是否有该任务的记录，任何状态都算有（冷恢复失败后写回的占位快照不算）。
+   * 子代理目录查询用它判断「父会话当前 runtime 有没有这个任务的活事实」（见 runtime/methods/background.ts）。
+   */
+  hasRuntimeTask(taskId: string): boolean;
   /**
    * Session 常驻池唯一消费的 runtime owned-work 聚合事实。
    * 包含前台/队列、registry background task、detached sidecar 和 memory work。
@@ -735,9 +742,9 @@ export interface AgentRuntime {
     traceContext?: TraceContext;
   }): Promise<boolean>;
   /** v4 queue 单项编辑：按 pendingInputId 原地替换排队输入（保位），并释放编辑锁。 */
-  editPendingInputById(options: EditPendingInputOptions & { traceContext?: TraceContext }): Promise<
-    EditPendingInputResult
-  >;
+  editPendingInputById(
+    options: EditPendingInputOptions & { traceContext?: TraceContext },
+  ): Promise<EditPendingInputResult>;
   /** composer 编辑态冻结：只对未 reserve 且无他人锁的排队项生效。 */
   lockPendingInputEdit(options: {
     pendingInputId: string;

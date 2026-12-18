@@ -622,7 +622,7 @@ describe("createSubagentsService", () => {
     expect(await readFile(path, "utf8")).toBe(original);
   });
 
-  it("启动准备将旧内置选择落盘，让独立 Agent loader 不必等待用户编辑", async () => {
+  it("启动准备按新默认重置旧内置选择并落盘修订标记", async () => {
     const home = await makeTempHome();
     const statePath = await resolveSubagentStateFile({ homeDir: home });
     await mkdir(join(home, ".zcode", "v2"), { recursive: true });
@@ -638,11 +638,9 @@ describe("createSubagentsService", () => {
     await service.prepareRuntimeState();
     const saved = JSON.parse(await readFile(statePath, "utf8"));
     expect(saved).toMatchObject(legacy);
-    expect(saved.builtInModelSelectionOverrides.Explore).toEqual({
-      providerId: "account:zai-individual-coding-plan",
-      modelId: "GLM-5.3-Flash",
-      options: { reasoningLevel: "high" },
-    });
+    // 上游 4.2.0：缺少 builtInModelDefaultsRevision 的旧 state 文件，其内置覆盖按「全部重置为新默认」清空一次。
+    expect(saved.builtInModelDefaultsRevision).toBe(1);
+    expect(saved.builtInModelSelectionOverrides).toEqual({});
     await service.setBuiltInModelOverride({ agentName: "Explore", modelSelection: undefined });
     await service.prepareRuntimeState();
     expect(JSON.parse(await readFile(statePath, "utf8")).builtInModelSelectionOverrides).toEqual(
@@ -669,7 +667,7 @@ describe("createSubagentsService", () => {
     );
   });
 
-  it("旧内置模型覆盖导入并随正常保存固定；旧字段仅保留供回滚", async () => {
+  it("旧内置模型覆盖按新默认重置；旧字段仅保留供回滚", async () => {
     const home = await makeTempHome();
     const statePath = await resolveSubagentStateFile({ homeDir: home });
     await mkdir(join(home, ".zcode", "v2"), { recursive: true });
@@ -686,18 +684,15 @@ describe("createSubagentsService", () => {
     const params = { workspacePath: join(home, "workspace"), mode: "settingsUserOnly" as const };
     const listed = await service.list(params);
     const explore = listed.agents.find((agent) => agent.name === "Explore")!;
-    expect(explore.modelSelection).toEqual({
-      providerId: "account:zai-individual-coding-plan",
-      modelId: "GLM-5.3-Flash",
-      options: { reasoningLevel: "high" },
-    });
+    // 上游 4.2.0：内置模型默认值修订优先级高于旧覆盖，缺少修订标记时旧选择被重置。
+    expect(explore.modelSelection).toBeUndefined();
     await service.setEnabled({ agentId: explore.id, enabled: false });
     const saved = JSON.parse(await readFile(statePath, "utf8"));
     expect(saved).toMatchObject({
       builtInModelOverrides: legacy.builtInModelOverrides,
       builtInThoughtLevelOverrides: legacy.builtInThoughtLevelOverrides,
     });
-    expect(saved.builtInModelSelectionOverrides.Explore).toEqual(explore.modelSelection);
+    expect(saved.builtInModelSelectionOverrides.Explore).toBeUndefined();
     await service.setBuiltInModelOverride({ agentName: "Explore", modelSelection: undefined });
     expect(
       (await service.list(params)).agents.find((agent) => agent.name === "Explore")?.modelSelection,
@@ -955,5 +950,4 @@ tools:
     expect(result.pluginAgents.every((agent) => agent.source === "plugin")).toBe(true);
     expect(result.pluginAgents.every((agent) => agent.readOnly)).toBe(true);
   });
-
 });

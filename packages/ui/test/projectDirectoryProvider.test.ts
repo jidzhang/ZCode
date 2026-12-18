@@ -16,6 +16,12 @@ vi.mock("@/hooks/useWorkspaceServices.js", () => ({
 vi.mock("@/hooks/useSourceServerDisplayNames.js", () => ({
   useSourceServerDisplayNames: () => deviceNames,
 }));
+// 上游 4.2.0 的目录 provider 还会读取 tab store 判断任务 reveal 目标；本用例只验证目录共享，
+// 不需要完整的 TabStoreProvider，给一个空的只读 store API 即可。
+vi.mock("@/store/TabStoreProvider.js", () => {
+  const api = { getState: () => ({ activeTabId: null, tabs: [] }) };
+  return { useTabStoreApi: () => api };
+});
 afterEach(cleanup);
 it("SBV04：两个消费者共用目录，视图切换不改变手动项目顺序", () => {
   localStorage.clear();

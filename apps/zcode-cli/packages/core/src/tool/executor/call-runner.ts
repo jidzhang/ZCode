@@ -127,6 +127,8 @@ async function executeToolCallImpl(
   options?: ToolExecuteOptions,
   telemetry?: ToolExecutionSpanWriter,
 ): Promise<ToolExecutionResult> {
+  const fileMutations: NonNullable<ToolExecutionResult["fileMutations"]> = [];
+  const pendingFileIO = new Set<Promise<unknown>>();
   const parentTraceContext =
     options?.traceContext ??
     getCurrentTraceContext() ??
@@ -574,6 +576,20 @@ async function executeToolCallImpl(
         browserControlPort: deps.browserControlPort,
         browserDocumentationRoot: deps.browserDocumentationRoot,
         fileSystemPort: deps.fileSystemPort,
+        trackFileMutation: (operation) => {
+          // 先登记再进入 IO；取消/工具事件失败也必须等待已提交的写入结束。
+          const pending = Promise.resolve().then(operation);
+          pendingFileIO.add(pending);
+          void pending.then(
+            () => pendingFileIO.delete(pending),
+            () => pendingFileIO.delete(pending),
+          );
+          return pending;
+        },
+        recordFileMutation: (mutation) => {
+          fileMutations.push(mutation);
+          options?.onFileMutation?.(canonicalToolCall.id, canonicalToolCall.name, mutation);
+        },
         httpClientPort: deps.httpClientPort,
         imageProcessorPort: deps.imageProcessorPort,
         pdfDocumentPort: deps.pdfDocumentPort,
@@ -812,8 +828,10 @@ async function executeToolCallImpl(
       telemetry?.setOutputBytes(serialization.returnedBytes);
       telemetry?.setOutputTruncated(serialization.truncated);
       telemetry?.finishCompleted();
-      return result;
+      return fileMutations.length ? { ...result, fileMutations } : result;
     } catch (error) {
+      // Stop 可能先于不可取消的系统写入返回；先结算在途 IO，错误结果才包含完整副作用。
+      await Promise.allSettled(pendingFileIO);
       const durationMs = Date.now() - startTime;
       const failureHookResult = await runPostToolUseFailureHooks(
         deps,
@@ -895,8 +913,9 @@ async function executeToolCallImpl(
           error,
         );
       }
-      return result;
+      return fileMutations.length ? { ...result, fileMutations } : result;
     } finally {
+      await Promise.allSettled(pendingFileIO);
       // 工具调用（含转后台后收尾）结束即摘除 steer 注册：后台进程不再受后续 guide 触发影响。
       if (steerBackgroundController) {
         deps.steerBackgroundControllers?.delete(canonicalToolCall.id);

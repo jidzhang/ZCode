@@ -69,6 +69,14 @@ export function createRecordingSubagentSessionStore(): SessionStorePort {
       if (!session) {
         throw new Error(`Unknown session: ${input.id}`);
       }
+      // 对齐真实 SQLite adapter 的标题乐观锁：title_source 不在允许名单时 no-op 并返回当前行。
+      if (
+        input.title !== undefined &&
+        input.expectedTitleSources?.length &&
+        !input.expectedTitleSources.includes(session.titleSource ?? "first_input")
+      ) {
+        return session;
+      }
       const updated: SessionInfo = {
         ...session,
         ...(input.title !== undefined ? { title: input.title } : {}),

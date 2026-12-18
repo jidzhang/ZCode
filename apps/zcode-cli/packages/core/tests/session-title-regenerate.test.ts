@@ -145,14 +145,26 @@ describe("手动「自动命名」regenerateSessionTitle", () => {
     ]);
 
     let modelInput = "";
-    const { runtime, eventStore } = buildRuntime(sessionId, store, (messages) => {
-      modelInput = String(messages.at(-1)?.content);
-      return { finishReason: "stop", text: '{"title":"输入法联网测评改造"}' };
-    });
+    const updateSessionCalls: Array<Parameters<SessionStorePort["updateSession"]>[0]> = [];
+    const { runtime, eventStore } = buildRuntime(
+      sessionId,
+      store,
+      (messages) => {
+        modelInput = String(messages.at(-1)?.content);
+        return { finishReason: "stop", text: '{"title":"输入法联网测评改造"}' };
+      },
+      updateSessionCalls,
+    );
 
     await (runtime as unknown as AgentRuntimeInternal).regenerateSessionTitle({
       traceContext: runtime.rootTraceContext,
     });
+    expect(updateSessionCalls.at(-1)?.expectedTitleSources).toEqual([
+      "default",
+      "first_input",
+      "generated",
+      "custom",
+    ]);
 
     expect(modelInput).toContain("Original request: 帮我优化输入法测评脚本的流程");
     expect(modelInput).toContain("Assistant: 我先梳理了现有脚本结构");

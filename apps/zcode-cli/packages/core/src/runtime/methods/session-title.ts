@@ -29,6 +29,10 @@ const MIN_GENERATED_TITLE_INPUT_CHARS = 10;
 // 手动「自动命名」允许覆盖 custom（用户点按钮即明确意图），存储层乐观锁名单随之放宽。
 const REGENERATE_TITLE_EXPECTED_SOURCES: readonly SessionTitleSource[] = [
   ...GENERATED_TITLE_EXPECTED_SOURCES,
+  // 已由自动生成/上次手动重生成写入的标题（titleSource=generated）必须允许再次手动重生成；
+  // 漏掉它会让 SQLite 乐观锁 no-op，写回校验抛出 session_title_source_changed（见
+  // specs/session-title-manual-regenerate.md）。
+  "generated",
   "custom",
 ];
 // 手动重生成的素材是「首条 + 最近对话」多轮拼装（specs/session-title-manual-regenerate.md），

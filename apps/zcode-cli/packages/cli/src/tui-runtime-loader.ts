@@ -52,8 +52,14 @@ type TuiPackageResolver = (specifier: string) => unknown;
 
 // createRequire 以本模块为解析起点:tar.gz 渠道从 agent/node_modules、npm 渠道
 // 从全局 node_modules 解析,与动态 import 的查找范围一致。
+// 修复原因：CLI 由 esbuild 打成 CJS（zcode.cjs），CJS 输出里 import.meta 是空对象，
+// createRequire(import.meta.url) 实际等于 createRequire(undefined)：不仅触发 esbuild
+// empty-import-meta 警告，还会让 isTuiPackageResolvable 永远吞错返回 false。
+// CJS 产物使用 __filename；源码被 tsx 以 ESM 直接运行时退回当前工作目录。
 const defaultTuiPackageResolver: TuiPackageResolver = (specifier) =>
-  createRequire(import.meta.url)(specifier);
+  createRequire(
+    typeof __filename === "string" ? __filename : join(process.cwd(), "package.json"),
+  )(specifier);
 
 export const isTuiPackageResolvable = (
   resolvePackage: TuiPackageResolver,

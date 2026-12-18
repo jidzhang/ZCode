@@ -10,6 +10,7 @@
 - Windows auto-update: Authenticode verification is enforced on the official channel; the self-hosted GitHub channel stays compatible with unsigned local release builds.
 - Fork privacy defaults unchanged: telemetry and reporting off, no startup calls to official servers, conversation sharing disabled. The installer registers no file type associations (upstream v4.2.0's "Open with ZCode" registration is removed); the folder right-click "Open in ZCode" menu remains.
 - Fixed manual "Auto-name task" failing with `session_title_source_changed` on sessions whose title was already auto-generated (`titleSource=generated`).
+- `ZCode Sites` and `Image Search` official plugins are disabled by default; enable them in Settings → Plugins when you need cloud deploy or image search.
 
 ---
 
@@ -25,6 +26,7 @@
 - Windows 自动更新：official 通道启用安装包 Authenticode 验签；自托管 GitHub 通道继续兼容未签名的本地发布包。
 - fork 隐私默认不变：遥测与埋点关闭、启动不联系官方服务器、会话分享禁用；安装包不注册任何文件类型关联（已移除上游 v4.2.0 的「用 ZCode 打开」注册），文件夹右键「在 ZCode 中打开」仍然保留。
 - 修复手动「自动命名」在标题已是自动生成（`titleSource=generated`）时抛出 `session_title_source_changed` 的问题。
+- 官方插件 `ZCode Sites` 与「搜图（Image Search）」默认关闭；需要云端部署或搜图时请在 设置 → 插件 中手动启用。
 
 ---
 

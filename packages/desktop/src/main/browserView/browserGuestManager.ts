@@ -3607,7 +3607,10 @@ export class BrowserGuestManager {
 
   private setupDownloadTracking(tab: ManagedTab, guest: GuestWebContents): void {
     tab.downloadCleanup?.();
-    if (!guest.session) return;
+    // 捕获 session 引用：guest 销毁后访问 guest.session 可能抛错，导致 detach 时
+    // 既拿不到 session 也无法移除挂在 defaultSession 上的监听（关窗即漏）。
+    const guestSession = guest.session;
+    if (!guestSession) return;
     const listener = (_event: unknown, item: GuestDownloadItem, contents: GuestWebContents) => {
       if (contents !== guest || tab.guest !== guest || tab.lifecycle === "closed") return;
       const downloadId = `iab-download:${randomUUID()}`;
@@ -3634,8 +3637,8 @@ export class BrowserGuestManager {
         this.queuedDownloads.set(tab.tabId, queued);
       }
     };
-    guest.session.on("will-download", listener);
-    tab.downloadCleanup = () => guest.session?.removeListener("will-download", listener);
+    guestSession.on("will-download", listener);
+    tab.downloadCleanup = () => guestSession.removeListener("will-download", listener);
   }
 
   private waitForDownload(
@@ -4498,9 +4501,10 @@ export class BrowserGuestManager {
     }
     this.pendingDialogs.delete(tab.tabId);
     try {
-      // Electron 会在 renderer 卸载 <webview> 时先销毁 guest；此时 listener 已随对象释放，
-      // 再调用 session.removeListener 只会产生无意义的 "Object has been destroyed" 日志。
-      if (!guestDestroyed) tab.downloadCleanup?.();
+      // 即使 guest 已销毁也必须通过建立监听时捕获的 session 引用移除监听：
+      // 再用 guest.session 访问会抛 "Object has been destroyed"，跳过清理会让
+      // defaultSession 上的 will-download 监听随每次关窗累积。
+      tab.downloadCleanup?.();
     } catch (error) {
       // guest renderer 被 Chromium 杀死后，旧 session 的 removeListener 也会抛
       // "Object has been destroyed"；清理失败不能阻断替代 guest 的 CDP 重新绑定。

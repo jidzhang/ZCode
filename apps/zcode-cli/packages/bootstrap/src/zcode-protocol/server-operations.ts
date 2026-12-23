@@ -88,6 +88,7 @@ import {
   zcodeSessionSetThoughtLevelParamsSchema,
   zcodeSessionStopParamsSchema,
   zcodeSessionSubscribeParamsSchema,
+  zcodeSessionUnsubscribeParamsSchema,
   zcodeSessionSubagentsParamsSchema,
   zcodeTaskTokenUsageParamsSchema,
   zcodeUsageStatsParamsSchema,
@@ -2270,8 +2271,9 @@ export async function subscribeSession(
   const params = parseParams(zcodeSessionSubscribeParamsSchema, rawParams);
   const record = requireSession(context, params.sessionId);
   record.deliveryKind = params.deliveryKind;
-  // 兼容保护：旧 replayable 流没有 unsubscribe RPC。这里只记录真正的 subscribe，
-  // 不复用会被 session/read 写入的 deliveryKind，避免普通读取永久阻止 resident 回收。
+  // legacy 订阅按监听次数计数；对应 session/unsubscribe 或连接断开后归零释放驻留闸门。
+  record.legacyStreamSubscribeCount =
+    (record.legacyStreamSubscribeCount ?? (record.legacyStreamSubscribed ? 1 : 0)) + 1;
   record.legacyStreamSubscribed = true;
   const events =
     params.afterSeq === undefined
@@ -2289,6 +2291,25 @@ export async function subscribeSession(
         })
       : undefined,
   };
+}
+
+export async function unsubscribeSession(
+  context: ZCodeProtocolAgentServerContext,
+  rawParams: unknown,
+) {
+  const params = parseParams(zcodeSessionUnsubscribeParamsSchema, rawParams);
+  const record = requireSession(context, params.sessionId);
+  const previousCount =
+    record.legacyStreamSubscribeCount ?? (record.legacyStreamSubscribed ? 1 : 0);
+  const nextCount = Math.max(0, previousCount - 1);
+  if (nextCount === 0) {
+    delete record.legacyStreamSubscribeCount;
+    record.legacyStreamSubscribed = false;
+  } else {
+    record.legacyStreamSubscribeCount = nextCount;
+    record.legacyStreamSubscribed = true;
+  }
+  return {};
 }
 
 export async function sendPrompt(context: ZCodeProtocolAgentServerContext, rawParams: unknown) {

@@ -91,7 +91,8 @@ stateDiagram-v2
 
 ## v1 方法
 
-- session: `create`、`resume`、`list`、`read`、`messages`、`events`、`subscribe`、`send`、`stop`、`setModel`、`setThoughtLevel`、`setMode`、`close`
+- session: `create`、`resume`、`list`、`read`、`messages`、`events`、`subscribe`、`unsubscribe`、`send`、`stop`、`setModel`、`setThoughtLevel`、`setMode`、`close`
+- `session/unsubscribe { sessionId }`：释放一次 `session/subscribe` 的 legacy 订阅引用；同会话多次订阅按计数递减，归零或连接断开后不再阻止驻留去激活。旧 CLI 不支持时 Host 忽略该 RPC 错误。
 - `session/releaseUnderDirectory { directory }`：选出 cwd（`record.workspace.workspacePath`）位于该目录内的全部驻留会话。任一会话忙（驻留阻塞工作、待处理交互或排队命令，与彻底删除数据的判定相同）时全部不卸载，返回 `{ released: [], busy }`；否则全部做驻留去激活，返回 `{ released, busy: [] }`。不删除持久会话，不发 `session.removed`。Host 删除受管 worktree 前使用（`docs/git/worktree.md` §8.3），随 `worktreeCwd` 能力提供。
 - workspace: `readState`
 - process: `childProcesses`——返回 MCP tracker 内存里仍有存活进程的 MCP 子进程 `{ pid, serverName, mcpSource, pluginName? }`。纯内存、无 I/O；`pluginName` 来自 `plugin:<name>:<key>` 命名空间，官方插件由 host CLI 注入的 MCP（如 `node_repl`）按 `OFFICIAL_PLUGIN_DEFINITIONS.hostMcpServerNames` 反查。桌面资源管理器用它把 Host 侧 `ps` 进程树上的 pid 归到内置 / 社区插件（见桌面仓库 `docs/electron/resource-manager.md`），CPU/内存采样不在 CLI 内完成。

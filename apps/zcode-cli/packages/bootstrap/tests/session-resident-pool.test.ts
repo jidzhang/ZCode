@@ -1231,6 +1231,81 @@ describe("session lifecycle protocol", () => {
     expect(await harness.store.messages({ sessionID: SESSION_ID })).toHaveLength(2);
   });
 
+  it("releases legacy subscribe refs on unsubscribe and lets the resident pool deactivate", async () => {
+    harness.store.close();
+    let now = 1_000;
+    harness = await bootServer(join(root, "sessions.sqlite"), {
+      poolOptions: { highWaterCount: 16, targetCount: 8, idleTimeoutMs: 100, now: () => now },
+    });
+    const subscribe = () =>
+      requestResult(harness.server, {
+        id: `legacy-sub-${Math.random()}`,
+        method: zcodeProtocolMethods.sessionSubscribe,
+        params: {
+          sessionId: SESSION_ID,
+          deliveryKind: "desktop-continuous",
+          includeSnapshot: false,
+        },
+      });
+    const unsubscribe = () =>
+      requestResult(harness.server, {
+        id: `legacy-unsub-${Math.random()}`,
+        method: zcodeProtocolMethods.sessionUnsubscribe,
+        params: { sessionId: SESSION_ID },
+      });
+    await call(harness, "session/resume");
+    await subscribe();
+    await subscribe();
+    expect(harness.sessions.get(SESSION_ID)?.legacyStreamSubscribed).toBe(true);
+    expect(harness.sessions.get(SESSION_ID)?.legacyStreamSubscribeCount).toBe(2);
+
+    harness.server.rebalanceResidentSessions();
+    expect(harness.sessions.has(SESSION_ID)).toBe(true);
+    // 即使空闲时间已到，仍有 legacy subscriber 时不得去激活。
+    now += 100;
+    harness.server.rebalanceResidentSessions();
+    expect(harness.sessions.has(SESSION_ID)).toBe(true);
+
+    await unsubscribe();
+    expect(harness.sessions.get(SESSION_ID)?.legacyStreamSubscribeCount).toBe(1);
+    expect(harness.sessions.get(SESSION_ID)?.legacyStreamSubscribed).toBe(true);
+
+    await unsubscribe();
+    expect(harness.sessions.get(SESSION_ID)?.legacyStreamSubscribed).toBe(false);
+    // 幂等：多余 unsubscribe 不会把 refcount 变成负数。
+    await unsubscribe();
+    expect(harness.sessions.get(SESSION_ID)?.legacyStreamSubscribeCount).toBeUndefined();
+
+    const pool = (
+      harness.server as unknown as {
+        context: { sessionResidentPool?: { waitForDeactivation(id: string): Promise<void> } };
+      }
+    ).context.sessionResidentPool;
+    now += 100;
+    harness.server.rebalanceResidentSessions();
+    await pool?.waitForDeactivation(SESSION_ID);
+    expect(harness.sessions.has(SESSION_ID)).toBe(false);
+  });
+
+  it("clears legacy subscribe refs when the protocol client disconnects", async () => {
+    await call(harness, "session/resume");
+    await requestResult(harness.server, {
+      id: "legacy-sub-disconnect",
+      method: zcodeProtocolMethods.sessionSubscribe,
+      params: {
+        sessionId: SESSION_ID,
+        deliveryKind: "desktop-continuous",
+        includeSnapshot: false,
+      },
+    });
+    expect(harness.sessions.get(SESSION_ID)?.legacyStreamSubscribed).toBe(true);
+
+    harness.server.disconnectClient(new Error("test disconnect"));
+
+    expect(harness.sessions.get(SESSION_ID)?.legacyStreamSubscribed).toBe(false);
+    expect(harness.sessions.get(SESSION_ID)?.legacyStreamSubscribeCount).toBeUndefined();
+  });
+
   it("restarts an actively subscribed session and rebuilds its publisher", async () => {
     await subscribeConversation(harness.server, "subscribe", "desktop");
     const response = await harness.server.handleMessage({

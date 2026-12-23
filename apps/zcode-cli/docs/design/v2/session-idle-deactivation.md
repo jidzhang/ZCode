@@ -91,8 +91,9 @@ persisted
 ```
 
 不得使用 `deliveryKind !== undefined` 作为保护条件。它不是订阅引用计数，读操作也可能写入。
-旧 `session/subscribe` 没有 unsubscribe RPC，因此只在真正 subscribe 时设置
-`record.legacyStreamSubscribed`，以该字段保守保护 replayable/bot stream 到 CLI 进程结束。
+旧 `session/subscribe` 在真正订阅时递增 `legacyStreamSubscribeCount`（并置位兼容标志
+`record.legacyStreamSubscribed`）；`session/unsubscribe` 或连接断开时递减/清零，只剩真实未释放的
+replayable/bot stream 监听继续保护 resident。
 
 ### 权威运行事实
 

@@ -8,15 +8,96 @@ type GetTaskSnapshotParams = Parameters<IZCodeTaskService["getTaskSnapshot"]>[0]
 type GetTaskSnapshotResult = Promise<ZCodeTaskSnapshot | null>;
 type GetTaskSnapshotWithEtagParams = Parameters<IZCodeTaskService["getTaskSnapshotWithEtag"]>[0];
 
+type SnapshotCacheEntry = { etag: string; snapshot: ZCodeTaskSnapshot };
+interface SnapshotMemoryCacheEntry extends SnapshotCacheEntry {
+  updatedAt: number;
+  sizeBytes: number;
+}
+
+export interface TaskSnapshotMemoryCache {
+  readonly size: number;
+  read(key: string): SnapshotCacheEntry | undefined;
+  write(key: string, entry: SnapshotCacheEntry): void;
+  delete(key: string): void;
+}
+
+const SNAPSHOT_MEMORY_CACHE_MAX_ENTRIES = 20;
+const SNAPSHOT_MEMORY_CACHE_MAX_TOTAL_BYTES = 8 * 1024 * 1024;
+
+function measureSnapshotBytes(snapshot: ZCodeTaskSnapshot): number | null {
+  try {
+    return new TextEncoder().encode(JSON.stringify(snapshot)).byteLength;
+  } catch {
+    return null;
+  }
+}
+
+// 每次查询不同 messageLimit/model/thoughtLevel 都会生成新 key；历史实现只增不减，
+// 长会话里会持续驻留整份 snapshot。改为条数 + 序列化字节双上限的 LRU。
+export function createTaskSnapshotMemoryCache(
+  options: { maxEntries?: number; maxTotalBytes?: number } = {},
+): TaskSnapshotMemoryCache {
+  const maxEntries = options.maxEntries ?? SNAPSHOT_MEMORY_CACHE_MAX_ENTRIES;
+  const maxTotalBytes = options.maxTotalBytes ?? SNAPSHOT_MEMORY_CACHE_MAX_TOTAL_BYTES;
+  const entries = new Map<string, SnapshotMemoryCacheEntry>();
+  let totalBytes = 0;
+
+  const remove = (key: string): void => {
+    const existing = entries.get(key);
+    if (!existing) {
+      return;
+    }
+    entries.delete(key);
+    totalBytes -= existing.sizeBytes;
+  };
+  const prune = (): void => {
+    while (entries.size > maxEntries || totalBytes > maxTotalBytes) {
+      const oldestKey = entries.keys().next().value;
+      if (oldestKey === undefined) {
+        return;
+      }
+      remove(oldestKey);
+    }
+  };
+
+  return {
+    get size() {
+      return entries.size;
+    },
+    read(key) {
+      const entry = entries.get(key);
+      if (!entry) {
+        return undefined;
+      }
+      // Map 插入顺序作为 LRU：命中后移到队尾。
+      entries.delete(key);
+      entries.set(key, entry);
+      return { etag: entry.etag, snapshot: entry.snapshot };
+    },
+    write(key, entry) {
+      remove(key);
+      const sizeBytes = measureSnapshotBytes(entry.snapshot);
+      if (sizeBytes === null || sizeBytes > maxTotalBytes) {
+        // 超大快照仍正常返回给调用方，只是不进入内存缓存。
+        prune();
+        return;
+      }
+      entries.set(key, { ...entry, updatedAt: Date.now(), sizeBytes });
+      totalBytes += sizeBytes;
+      prune();
+    },
+    delete(key) {
+      remove(key);
+    },
+  };
+}
+
 const zcodeTaskServiceProxyCache = new WeakMap<IZCodeTaskService, IZCodeTaskService>();
 const snapshotInflightRequestsByService = new WeakMap<
   IZCodeTaskService,
   Map<string, GetTaskSnapshotResult>
 >();
-const snapshotCacheByService = new WeakMap<
-  IZCodeTaskService,
-  Map<string, { etag: string; snapshot: ZCodeTaskSnapshot }>
->();
+const snapshotCacheByService = new WeakMap<IZCodeTaskService, TaskSnapshotMemoryCache>();
 const SNAPSHOT_CACHE_STORAGE_KEY = "zcode-task-snapshot-cache:v1";
 const SNAPSHOT_CACHE_MAX_ENTRY_BYTES = 256 * 1024;
 const SNAPSHOT_CACHE_MAX_TOTAL_BYTES = 2 * 1024 * 1024;
@@ -32,7 +113,7 @@ let persistedSnapshotCacheLoaded = false;
 const persistedSnapshotCache = new Map<string, PersistedSnapshotCacheEntry>();
 // 内存诊断计数器：WeakMap 无法枚举，记住最近一个
 // service 的内存缓存（renderer 内实际只有一个 task service 实例）。
-let latestSnapshotCache: Map<string, { etag: string; snapshot: ZCodeTaskSnapshot }> | undefined;
+let latestSnapshotCache: TaskSnapshotMemoryCache | undefined;
 uiMemoryDiagnosticsRegistry.register("taskSnapshotCache", () => ({
   entries: latestSnapshotCache?.size ?? 0,
   persisted: persistedSnapshotCache.size,
@@ -76,18 +157,16 @@ function getOrCreateSnapshotInflightMap(
   return created;
 }
 
-function getOrCreateSnapshotCacheMap(
-  service: IZCodeTaskService,
-): Map<string, { etag: string; snapshot: ZCodeTaskSnapshot }> {
+function getOrCreateSnapshotCacheMap(service: IZCodeTaskService): TaskSnapshotMemoryCache {
   if (!service || typeof service !== "object") {
-    return new Map();
+    return createTaskSnapshotMemoryCache();
   }
   const existing = snapshotCacheByService.get(service);
   if (existing) {
     latestSnapshotCache = existing;
     return existing;
   }
-  const created = new Map<string, { etag: string; snapshot: ZCodeTaskSnapshot }>();
+  const created = createTaskSnapshotMemoryCache();
   snapshotCacheByService.set(service, created);
   latestSnapshotCache = created;
   return created;
@@ -183,11 +262,7 @@ function readPersistedSnapshotEntry(key: string) {
   return { etag: entry.etag, snapshot: entry.snapshot };
 }
 
-function writePersistedSnapshotEntry(
-  key: string,
-  etag: string,
-  snapshot: ZCodeTaskSnapshot,
-): void {
+function writePersistedSnapshotEntry(key: string, etag: string, snapshot: ZCodeTaskSnapshot): void {
   ensurePersistedSnapshotCacheLoaded();
   const serializedSnapshot = JSON.stringify(snapshot);
   const sizeBytes = new TextEncoder().encode(serializedSnapshot).byteLength;
@@ -232,10 +307,11 @@ function createZCodeTaskServiceProxy(service: IZCodeTaskService): IZCodeTaskServ
         if (existing) {
           return existing;
         }
-        const cachedSnapshotEntry =
-          snapshotCache.get(requestKey) ?? readPersistedSnapshotEntry(requestKey);
-        if (cachedSnapshotEntry && !snapshotCache.has(requestKey)) {
-          snapshotCache.set(requestKey, cachedSnapshotEntry);
+        const cachedSnapshotEntry = snapshotCache.read(requestKey);
+        const effectiveCachedSnapshotEntry =
+          cachedSnapshotEntry ?? readPersistedSnapshotEntry(requestKey);
+        if (!cachedSnapshotEntry && effectiveCachedSnapshotEntry) {
+          snapshotCache.write(requestKey, effectiveCachedSnapshotEntry);
         }
 
         // 远控首屏恢复时，多个 hook 会并发请求同一 task snapshot，
@@ -246,11 +322,13 @@ function createZCodeTaskServiceProxy(service: IZCodeTaskService): IZCodeTaskServ
         const request = (async () => {
           const firstResult = await target.getTaskSnapshotWithEtag({
             ...(params as GetTaskSnapshotWithEtagParams),
-            ...(cachedSnapshotEntry?.etag ? { ifNoneMatch: cachedSnapshotEntry.etag } : {}),
+            ...(effectiveCachedSnapshotEntry?.etag
+              ? { ifNoneMatch: effectiveCachedSnapshotEntry.etag }
+              : {}),
           });
           if (firstResult.notModified) {
-            if (cachedSnapshotEntry?.snapshot) {
-              return cachedSnapshotEntry.snapshot;
+            if (effectiveCachedSnapshotEntry?.snapshot) {
+              return effectiveCachedSnapshotEntry.snapshot;
             }
             // 仅持久化了 etag 但没有可用快照正文时，不能把 notModified 直接透传给上层，
             // 否则首屏会拿到空数据。这里回退一次“无 if-none-match”硬拉取，确保数据完整性优先。
@@ -262,12 +340,8 @@ function createZCodeTaskServiceProxy(service: IZCodeTaskService): IZCodeTaskServ
                 etag: fallbackResult.etag,
                 snapshot: fallbackResult.snapshot,
               };
-              snapshotCache.set(requestKey, nextEntry);
-              writePersistedSnapshotEntry(
-                requestKey,
-                fallbackResult.etag,
-                fallbackResult.snapshot,
-              );
+              snapshotCache.write(requestKey, nextEntry);
+              writePersistedSnapshotEntry(requestKey, fallbackResult.etag, fallbackResult.snapshot);
             }
             return fallbackResult.snapshot;
           }
@@ -276,12 +350,8 @@ function createZCodeTaskServiceProxy(service: IZCodeTaskService): IZCodeTaskServ
               etag: firstResult.etag,
               snapshot: firstResult.snapshot,
             };
-            snapshotCache.set(requestKey, nextEntry);
-            writePersistedSnapshotEntry(
-              requestKey,
-              firstResult.etag,
-              firstResult.snapshot,
-            );
+            snapshotCache.write(requestKey, nextEntry);
+            writePersistedSnapshotEntry(requestKey, firstResult.etag, firstResult.snapshot);
           } else if (!firstResult.snapshot) {
             snapshotCache.delete(requestKey);
             deletePersistedSnapshotEntry(requestKey);

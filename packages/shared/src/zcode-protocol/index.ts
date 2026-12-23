@@ -1985,6 +1985,13 @@ export const zcodeSessionSubscribeParamsSchema = z
   .strict();
 export type ZCodeSessionSubscribeParams = z.infer<typeof zcodeSessionSubscribeParamsSchema>;
 
+export const zcodeSessionUnsubscribeParamsSchema = z
+  .object({
+    sessionId: nonEmptyString,
+  })
+  .strict();
+export type ZCodeSessionUnsubscribeParams = z.infer<typeof zcodeSessionUnsubscribeParamsSchema>;
+
 export const zcodeSessionSubscribeResultSchema = z
   .object({
     sessionId: nonEmptyString,
@@ -4457,6 +4464,7 @@ export const zcodeProtocolMethods = {
   sessionEvents: "session/events",
   sessionDebug: "session/debug",
   sessionSubscribe: "session/subscribe",
+  sessionUnsubscribe: "session/unsubscribe",
   // @deprecated（部分）：send 主路径已收敛 v4 sendText；仅剩 adapter 附件
   // 回退分支消费（v4 attachmentRef 上传/寄存命令面未建模），待附件命令面落地后移除。
   sessionSend: "session/send",
@@ -4594,6 +4602,10 @@ export const zcodeProtocolEmptyResultSchema = z.object({}).strict();
 // 最新 V4 主链已不再依赖旧版全量方法表；这里仅保留仍被兼容测试和 browser broker
 // 消费的最小契约集合，避免重新引入已移除的 legacy 方法。
 export const zcodeProtocolSessionMethodContracts = {
+  [zcodeProtocolMethods.sessionUnsubscribe]: {
+    params: zcodeSessionUnsubscribeParamsSchema,
+    result: zcodeProtocolEmptyResultSchema,
+  },
   [zcodeProtocolMethods.mcpUiOpenInstance]: {
     params: zcodeMcpUiOpenInstanceParamsSchema,
     result: zcodeMcpUiOpenInstanceResultSchema,

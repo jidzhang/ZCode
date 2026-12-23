@@ -1,6 +1,6 @@
 # AI Agent Commit Message 规范
 
-更新日期：2026-09-15
+更新日期：2026-12-23
 
 ## 适用范围
 
@@ -20,7 +20,7 @@
 
 - `<type>`：提交类型，必填
 - `<scope>`：影响范围，建议填写（如 `ui`、`services`、`agent`、`git`）
-- `<subject>`：简短描述本次变更的结果，使用小写开头
+- `<subject>`：简短描述本次变更的结果；中文用平实口语，英文使用小写开头
 
 示例：
 
@@ -28,7 +28,18 @@
 fix(ui): avoid stale workspace path in git pane
 feat(services): add provider config file resolver
 docs(git): add ai agent commit message guidelines
+fix(ui): 关窗后不再残留上次打开的标签页
+fix(cli): 关闭会话监听后，空闲会话不再一直占内存
 ```
+
+## 标题要讲人话
+
+提交标题是给读历史的人看的，不是内部代码摘要。标题必须让不熟悉本次改动的同事一眼看懂改了什么、解决了什么问题。
+
+- 用平实中文写清结果，优先写用户或使用场景能感知到的变化，例如“关窗后不再残留下载监听”。
+- 不把内部代号、优先级、架构层名、缩写和英文术语堆进标题，例如 `P0`、`renderer`、`LRU`、`legacy`、`stream batch`；必须出现的术语放到正文解释。
+- 不把标题写成类名、函数名、文件名或协议字段清单。
+- 正文同样避免术语堆砌，用平实中文按 Why / What / Risk 说明根因、改法和验证。
 
 ## 类型约定（与 Electron 语义前缀对齐）
 
@@ -105,13 +116,17 @@ BREAKING CHANGE: legacy agent providers before v2 can no longer connect.
 - `修改一下`
 - `wip`
 - `try fix`
+- `docs(spec): 客户端内存 P0——renderer 缓存上界与遗留订阅释放`（内部代号和术语堆砌，看不出实际效果）
+- `fix(ui): Shiki 与任务快照内存缓存增加 LRU 上界`（实现细节堆叠，没说清解决了什么）
 
 ## 提交前检查清单
 
 在创建 commit 前，AI Agent 必须确认：
 
 - 提交标题符合 `Conventional Commits`
+- 标题用平实中文讲清结果，不堆内部代号和术语
 - 标题与正文能解释“为什么要改”
+- 提交信息不写 AI 署名、生成说明或过程话术
 - 变更范围与 `scope` 一致
 - 已通过[根 AGENTS.md](../../AGENTS.md)中适用于本次变更的必要验证；纯文档按文档检查，代码按代码检查，CLI/E2E 按各自范围验证
 - 必要验证阻塞或失败时保留工作区改动，不自动提交；已有失败与本次引入的问题分开报告

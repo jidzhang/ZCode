@@ -199,6 +199,13 @@ export class TaskRealtimeBus {
     for (const lease of releasedLeases) {
       this.deliverSnapshotInvalidation(lease, hostId, "stream_mirror_owner_lost");
     }
+    // lease 已释放但可能还存在无 lease 的残留 batch（例如异常路径先删 lease）；
+    // host 已退出，其 owner 的 batch 不可能继续产生终态事件。
+    for (const [batchKey, batch] of this.streamBatches) {
+      if (batch.ownerHostId === hostId) {
+        this.dropStreamBatch(batchKey);
+      }
+    }
 
     this.logger.info("[task-realtime] unregistered host", {
       hostId,
@@ -369,7 +376,11 @@ export class TaskRealtimeBus {
     if (!existing || existing.ownerHostId !== hostId || existing.runId !== target.runId) {
       return;
     }
-    this.flushBatch(this.getBatchKey(target.workspaceKey, target.taskId, target.runId), true);
+    const batchKey = this.getBatchKey(target.workspaceKey, target.taskId, target.runId);
+    this.flushBatch(batchKey, true);
+    // flushBatch 只在 terminal 时删除 batch；非终态 run 结束/lease 释放后残留的
+    // batch 会同时持有 replay 与 pendingOps，必须在释放路径上显式丢弃。
+    this.dropStreamBatch(batchKey);
     this.leases.delete(key);
     this.logger.info("[task-realtime] task run lease released", {
       hostId,
@@ -385,11 +396,25 @@ export class TaskRealtimeBus {
       if (lease.ownerHostId !== hostId) {
         continue;
       }
-      this.flushBatch(this.getBatchKey(lease.workspaceKey, lease.taskId, lease.runId), true);
+      const batchKey = this.getBatchKey(lease.workspaceKey, lease.taskId, lease.runId);
+      this.flushBatch(batchKey, true);
+      this.dropStreamBatch(batchKey);
       this.leases.delete(key);
       released.push(lease);
     }
     return released;
+  }
+
+  private dropStreamBatch(batchKey: string): void {
+    const batch = this.streamBatches.get(batchKey);
+    if (!batch) {
+      return;
+    }
+    if (batch.timer) {
+      clearTimeout(batch.timer);
+      batch.timer = null;
+    }
+    this.streamBatches.delete(batchKey);
   }
 
   private handleStreamOpPublish(

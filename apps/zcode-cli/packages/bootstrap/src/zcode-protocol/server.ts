@@ -66,6 +66,7 @@ import {
   setThoughtLevel,
   stopSession,
   subscribeSession,
+  unsubscribeSession,
 } from "./server-operations.js";
 import { listChildProcesses } from "./process-child-processes.js";
 import { ProtocolRuntimeResources } from "./runtime-resources.js";
@@ -474,6 +475,9 @@ export class ZCodeProtocolAgentServer {
     // 等待该请求自然结束，旧 Agent 因而成为 PPID 1 的孤儿并在新 Core generation 之外
     // 继续写文件。协议 owner 消失就是本进程全部前台执行的终止边界，必须同步取消。
     for (const record of this.context.sessions.values()) {
+      // 连接断开后旧客户端的所有 legacy 订阅都已失效，不能继续阻止 resident 去激活。
+      delete record.legacyStreamSubscribeCount;
+      record.legacyStreamSubscribed = false;
       try {
         record.app.runtime.stopActiveForegroundExecution?.({
           reason: "ZCode Protocol owner disconnected",
@@ -830,6 +834,8 @@ export class ZCodeProtocolAgentServer {
         return await readEvents(this.context, request.params);
       case zcodeProtocolMethods.sessionSubscribe:
         return await subscribeSession(this.context, request.params);
+      case zcodeProtocolMethods.sessionUnsubscribe:
+        return await unsubscribeSession(this.context, request.params);
       case zcodeProtocolMethods.sessionSend:
         return await sendPrompt(this.context, request.params);
       case zcodeProtocolMethods.sessionStop:

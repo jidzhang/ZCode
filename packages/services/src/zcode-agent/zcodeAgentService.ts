@@ -6885,6 +6885,8 @@ export function createZCodeAgentService(
         let cancelled = false;
         let retryTimer: ReturnType<typeof setTimeout> | undefined;
         let subscriptionReady = false;
+        let legacySubscriptionActive = false;
+        let legacySubscriptionClient: Awaited<ReturnType<typeof getReadOnlyClient>> | undefined;
         const pendingLiveEvents: ZCodeAgentServiceEvent[] = [];
         const deliveredEventIds = new Set<string>();
         const deliveredEventIdOrder: string[] = [];
@@ -6941,6 +6943,35 @@ export function createZCodeAgentService(
           deliverToListener(event);
         });
 
+        const releaseLegacySubscription = (
+          client:
+            | Awaited<ReturnType<typeof getReadOnlyClient>>
+            | undefined = legacySubscriptionClient,
+        ): void => {
+          if (!legacySubscriptionActive) {
+            return;
+          }
+          legacySubscriptionActive = false;
+          legacySubscriptionClient = undefined;
+          if (!client) {
+            return;
+          }
+          // 旧 CLI 不认识 session/unsubscribe 时忽略错误；仅释放本监听自己的计数。
+          void client
+            .request(
+              zcodeProtocolMethods.sessionUnsubscribe,
+              { sessionId: params.sessionId },
+              zcodeProtocolEmptyResultSchema,
+            )
+            .catch((error: unknown) => {
+              logger.debug(undefined, "释放 legacy session 订阅失败", {
+                error: error instanceof Error ? error.message : String(error),
+                sessionId: params.sessionId,
+                workspaceKey: resolveWorkspaceKey(params),
+              });
+            });
+        };
+
         const establishSubscription = async (attempt: number): Promise<void> => {
           if (cancelled) {
             return;
@@ -6960,7 +6991,11 @@ export function createZCodeAgentService(
               },
               zcodeSessionSubscribeResultSchema,
             );
+            legacySubscriptionActive = true;
+            legacySubscriptionClient = client;
             if (cancelled) {
+              // subscribe 请求在途时监听已 dispose：必须补发一次 unsubscribe 保持计数平衡。
+              releaseLegacySubscription(client);
               return;
             }
             const replayEvents = result.events
@@ -6980,7 +7015,7 @@ export function createZCodeAgentService(
             }
             releaseBufferedLiveEvents();
           } catch (error) {
-            if (cancelled) {
+            if (cancelled || legacySubscriptionActive) {
               return;
             }
             if (attempt >= SESSION_SUBSCRIBE_MAX_ATTEMPTS - 1) {
@@ -7022,6 +7057,7 @@ export function createZCodeAgentService(
             pendingLiveEvents.length = 0;
             eventCoalescer?.dispose();
             subscription.dispose();
+            releaseLegacySubscription();
           },
         };
       };

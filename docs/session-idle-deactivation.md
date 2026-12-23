@@ -126,7 +126,7 @@ pin/archive/unread 等产品状态。pool 只会从 `IDLE_WARM` 发起回收；�
 | pending interaction     | permission、elicitation、AskUserQuestion                             | 不可       | 交互已应答、取消或关闭                                     |
 | gateway command         | V4 command queue、in-flight/live inbox pin                           | 不可       | command 完成并解除 pin                                     |
 | conversation subscriber | desktop continuous、mobile replayable 在线订阅                       | 不可       | unsubscribe 完成                                           |
-| legacy subscriber       | 旧 `session/subscribe` replayable/bot stream                         | 不可       | 旧协议没有 unsubscribe，保守保护到 CLI 退出                |
+| legacy subscriber       | 旧 `session/subscribe` replayable/bot stream                         | 不可       | `session/unsubscribe` 或连接断开清空计数                    |
 | protocol operation      | subscribe hydration、rows query、resume、配置读写                    | 不可       | request dispatch 的 operation lease 释放                   |
 | deferred draft          | 尚未立即持久化的 session record                                      | 不可       | 转为 immediate persistence；否则无法保证冷恢复等价         |
 
@@ -176,13 +176,14 @@ record/runtime 的异步 owner”：
 | 无 pending interaction            | `V4InteractionRegistry`                   | permission / AskUserQuestion 等仅在当前进程内存中                                       |
 | V4 command queue / inbox pin 为空 | `ConversationV4Gateway`                   | gateway queue、in-flight/live command 是当前进程运行态                                  |
 | conversation 无订阅者             | `ConversationTopicPublisher`              | desktop continuous 与 mobile replayable 的在线消费者都受保护                            |
-| 无 legacy stream 订阅             | `record.legacyStreamSubscribed`           | 旧 replayable/bot 流没有 unsubscribe RPC，只能保守保活到 CLI 退出                       |
+| 无 legacy stream 订阅             | `record.legacyStreamSubscribeCount`       | `session/unsubscribe` 或连接断开清零后释放；旧 CLI 兼容见下                            |
 | 无协议请求在途                    | `SessionResidentPool` operation lease     | subscribe hydration、rows query、resume、配置写入等 await 窗口不能被回收                |
 
 `record.activeAbortController` 不是完整的 runtime busy 事实，不能单独用于回收判定。
 `record.deliveryKind` 也不是 legacy subscription lease：`session/read` 等读取路径会写入它。兼容层只在
-真正 `session/subscribe` 时写 `legacyStreamSubscribed`，避免普通读取永久豁免；旧协议因没有
-unsubscribe，被标记的 stream 作为保护项可令 resident 暂时超过目标。
+真正 `session/subscribe` 时递增 `legacyStreamSubscribeCount`（并保持 `legacyStreamSubscribed` 兼容
+标志），`session/unsubscribe` 递减，归零或连接断开时清零，避免普通读取或已结束的监听永久豁免回收。
+旧 CLI 不认识 `session/unsubscribe` 时 Host 忽略错误，仍按旧行为保守保护到该 CLI 连接结束。
 
 runtime 的权威查询必须覆盖它所拥有且会触碰 session/runtime 状态的全部异步工作：
 

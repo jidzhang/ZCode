@@ -267,7 +267,8 @@ export function createSessionResidentPoolHost(
       return {
         hasPendingInteractions: context.v4Interactions.hasPendingForSession(sessionId),
         hasQueuedCommands: context.v4Gateway?.hasResidencyBlockingCommands(sessionId) ?? false,
-        hasLegacySubscriber: record.legacyStreamSubscribed === true,
+        hasLegacySubscriber:
+          (record.legacyStreamSubscribeCount ?? (record.legacyStreamSubscribed ? 1 : 0)) > 0,
         // active/queue 与 registry background task 不能覆盖 title、MCP、memory
         // 等 detached work；统一查询由 runtime 维护，协议 finalization 只补协议所有权。
         hasResidencyBlockingWork:

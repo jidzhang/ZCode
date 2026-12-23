@@ -104,10 +104,11 @@ export interface ZCodeProtocolSessionRecord {
   createdAt: number;
   deliveryKind?: ZCodeDeliveryKind;
   /**
-   * 旧 session/subscribe 没有 unsubscribe RPC；只在真正 subscribe 时置位，不能用
-   * 会被 session/read 写入的 deliveryKind 代替。连接结束会销毁整个 CLI 进程。
+   * 旧 session/subscribe 的订阅计数与兼容标志；session/unsubscribe 与连接断开都会递减/清零，
+   * 清零后不再阻止 resident 去激活。不能用会被 session/read 写入的 deliveryKind 代替。
    */
   legacyStreamSubscribed?: boolean;
+  legacyStreamSubscribeCount?: number;
   eventStore: SessionEventStorePort;
   parentSessionId?: SessionId;
   persistence: ZCodeSessionPersistence;

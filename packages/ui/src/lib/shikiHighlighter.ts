@@ -9,6 +9,16 @@ export interface TokenizedCode {
   bg: string;
 }
 
+// LRU 上界：流式工具输入每个 chunk 都会产生新的 key，历史版本无上限会长期驻留
+// token 数组；条数与源码总字符双限，避免单个超大代码块把整个缓存预算吃光。
+const MAX_TOKENIZED_CODE_CACHE_ENTRIES = 128;
+const MAX_TOKENIZED_CODE_CACHE_SOURCE_CHARS = 1_000_000;
+
+interface CachedTokenizedCode {
+  result: TokenizedCode;
+  codeChars: number;
+}
+
 const bundledLanguageIds = new Set(Object.keys(bundledLanguages));
 const bundledLanguageAliases = new Map(
   bundledLanguagesInfo.flatMap((info) =>
@@ -57,14 +67,58 @@ const highlighterCache = new Map<
   string,
   Promise<HighlighterGeneric<BundledLanguage, BundledTheme>>
 >();
-const tokensCache = new Map<string, TokenizedCode>();
+const tokensCache = new Map<string, CachedTokenizedCode>();
+let cachedTokenizedCodeSourceChars = 0;
 const subscribers = new Map<string, Set<(result: TokenizedCode) => void>>();
-// 内存诊断计数器：tokensCache 目前无淘汰，是审计里
-// renderer 最可疑的增长点，先把条数落到日志里。
+// 内存诊断计数器：tokensCache 现在有 LRU 上界，计数仍保留用于观察命中与淘汰后的占用。
 uiMemoryDiagnosticsRegistry.register("shiki", () => ({
   tokensCache: tokensCache.size,
   highlighters: highlighterCache.size,
 }));
+
+function pruneTokenizedCodeCache(): void {
+  while (
+    tokensCache.size > MAX_TOKENIZED_CODE_CACHE_ENTRIES ||
+    cachedTokenizedCodeSourceChars > MAX_TOKENIZED_CODE_CACHE_SOURCE_CHARS
+  ) {
+    const oldestKey = tokensCache.keys().next().value;
+    if (oldestKey === undefined) {
+      return;
+    }
+    const oldest = tokensCache.get(oldestKey);
+    tokensCache.delete(oldestKey);
+    if (oldest) {
+      cachedTokenizedCodeSourceChars -= oldest.codeChars;
+    }
+  }
+}
+
+function readTokenizedCodeCache(key: string): TokenizedCode | undefined {
+  const cached = tokensCache.get(key);
+  if (!cached) {
+    return undefined;
+  }
+  // Map 插入顺序作为 LRU：命中后移到队尾。
+  tokensCache.delete(key);
+  tokensCache.set(key, cached);
+  return cached.result;
+}
+
+function storeTokenizedCodeCache(key: string, result: TokenizedCode, codeChars: number): void {
+  const existing = tokensCache.get(key);
+  if (existing) {
+    tokensCache.delete(key);
+    cachedTokenizedCodeSourceChars -= existing.codeChars;
+  }
+  if (codeChars > MAX_TOKENIZED_CODE_CACHE_SOURCE_CHARS) {
+    // 单条已超过总预算：不缓存当前结果，但仍正常回调订阅者。
+    pruneTokenizedCodeCache();
+    return;
+  }
+  tokensCache.set(key, { result, codeChars });
+  cachedTokenizedCodeSourceChars += codeChars;
+  pruneTokenizedCodeCache();
+}
 
 const getResolvedCodeTheme = (theme?: BundledTheme): BundledTheme => {
   if (theme) {
@@ -78,11 +132,7 @@ const getResolvedCodeTheme = (theme?: BundledTheme): BundledTheme => {
   return "github-light";
 };
 
-const getCodeTokensCacheKey = (
-  code: string,
-  language: BundledLanguage,
-  theme: BundledTheme,
-) => {
+const getCodeTokensCacheKey = (code: string, language: BundledLanguage, theme: BundledTheme) => {
   const start = code.slice(0, 100);
   const end = code.length > 100 ? code.slice(-100) : "";
   return `${theme}:${language}:${code.length}:${start}:${end}`;
@@ -140,7 +190,7 @@ export const highlightCode = (
   const resolvedLanguage = normalizeCodeLanguage(language);
   const tokensCacheKey = getCodeTokensCacheKey(code, resolvedLanguage, resolvedTheme);
 
-  const cached = tokensCache.get(tokensCacheKey);
+  const cached = readTokenizedCodeCache(tokensCacheKey);
   if (cached) {
     // 缓存命中时也需要通知 effect，但不能同步触发 setState。
     // 历史消息恢复时大量代码块会在同一次提交后挂载；同步 callback 会把 cache-hit 变成嵌套更新，
@@ -177,7 +227,7 @@ export const highlightCode = (
         tokens: result.tokens,
       };
 
-      tokensCache.set(tokensCacheKey, tokenized);
+      storeTokenizedCodeCache(tokensCacheKey, tokenized, code.length);
 
       const subs = subscribers.get(tokensCacheKey);
       if (subs) {
